@@ -1,0 +1,99 @@
+//! Common register block (sec 5.4): the model-agnostic register set every
+//! node carries at fixed addresses. Everything outside these two blocks is
+//! per-model ABI and never named here.
+
+/// CONFIG-COMMON span (sec 5.4): SAVE-persisted; identity RO, comms RW.
+pub const CONFIG_COMMON_START: u16 = 0x000;
+/// Exclusive end; `CONFIG_COMMON_END..` is model-specific config space.
+pub const CONFIG_COMMON_END: u16 = 0x020;
+
+/// u16 RO -- keys the per-model register map.
+pub const MODEL_NUMBER: u16 = 0x000;
+/// u16 RO - semver packed 5.5.6 (`version::pack_version`).
+pub const FIRMWARE_VERSION: u16 = 0x002;
+/// u32 RO - reserved-slot extension signal; bits below.
+pub const CAPABILITY_FLAGS: u16 = 0x004;
+/// u8 RO.
+pub const HARDWARE_REVISION: u16 = 0x008;
+/// u8 RO - sec 5.6: the longest TEL row, bytes; present under
+/// `CAP_TEL_ROWS`.
+pub const TEL_ROW_BYTES_MAX: u16 = 0x00A;
+/// u8 RO - sec 5.6: the chunks a TEL row copies at most; present under
+/// `CAP_TEL_ROWS`.
+pub const TEL_CHUNKS_MAX: u16 = 0x00B;
+
+/// `CAPABILITY_FLAGS` bit 0: `TEL_ROW_BYTES_MAX` and `TEL_CHUNKS_MAX` are
+/// published.
+pub const CAP_TEL_ROWS: u32 = 1 << 0;
+/// u8 RW -- unicast address, 0x01..=0xF9 (sec 3.1).
+pub const ID: u16 = 0x010;
+/// u8 RW -- sec 2 rate index (`BaudRate` discriminant).
+pub const BAUD_RATE_IDX: u16 = 0x011;
+/// u16 RW -- sec 7 reclaim window.
+pub const RESPONSE_DEADLINE_US: u16 = 0x012;
+
+/// TELEMETRY-COMMON span (sec 5.4): volatile.
+pub const TELEMETRY_COMMON_START: u16 = 0x200;
+/// Exclusive end; `TELEMETRY_COMMON_END..` is model-specific telemetry space.
+pub const TELEMETRY_COMMON_END: u16 = 0x220;
+
+/// u8 RO -- the sec 5.3 alarm register, ALERT's read target.
+pub const FAULT_FLAGS: u16 = 0x200;
+/// u8 RO -- common node state bits; see `STATUS_FLAG_CONFIG_DIRTY`.
+pub const STATUS_FLAGS: u16 = 0x201;
+/// i8 RO -- applied clock-trim total in chip trim steps (sec 9.3).
+pub const TRIM_STEPS: u16 = 0x202;
+/// u32 RW -- sec 5.3 frame-level counter; hosts write 0 to clear.
+pub const CRC_FAIL_COUNT: u16 = 0x204;
+/// u32 RW -- sec 5.3 frame-level counter; hosts write 0 to clear.
+pub const FRAMING_DROP_COUNT: u16 = 0x208;
+
+/// `STATUS_FLAGS` bit 0: modified-since-save (sec 9.4).
+pub const STATUS_FLAG_CONFIG_DIRTY: u8 = 1 << 0;
+
+/// PROFILE region span (sec 5.2, pinned by sec 5.4): read-profile slots.
+pub const PROFILE_START: u16 = 0x280;
+/// Exclusive end.
+pub const PROFILE_END: u16 = 0x2C0;
+
+/// Slots in the region.
+pub const PROFILE_SLOTS: u8 = 4;
+/// Span words per slot.
+pub const PROFILE_SPANS_PER_SLOT: usize = 8;
+
+/// Pack a span word `[addr:10][count:6]` (sec 5.2). `addr` caps at 10 bits
+/// (1023), `count` at 6 bits (63); `count = 0` disables the word.
+pub const fn profile_span_word(addr: u16, count: u8) -> u16 {
+    (addr << 6) | (count as u16 & 0x3F)
+}
+
+/// Split a packed span word back into `(addr, count)`.
+pub const fn profile_span_split(word: u16) -> (u16, u8) {
+    (word >> 6, (word & 0x3F) as u8)
+}
+
+/// Table byte address of `slot`'s first span word.
+pub const fn profile_slot_addr(slot: u8) -> u16 {
+    PROFILE_START + slot as u16 * (PROFILE_SPANS_PER_SLOT as u16 * 2)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn profile_span_word_round_trips() {
+        assert_eq!(
+            profile_span_split(profile_span_word(0x208, 63)),
+            (0x208, 63)
+        );
+        assert_eq!(profile_span_split(profile_span_word(1023, 1)), (1023, 1));
+        assert_eq!(profile_span_split(profile_span_word(0x200, 0)), (0x200, 0));
+    }
+
+    #[test]
+    fn profile_slots_tile_the_region_exactly() {
+        assert_eq!(profile_slot_addr(0), PROFILE_START);
+        assert_eq!(profile_slot_addr(PROFILE_SLOTS), PROFILE_END);
+    }
+}
