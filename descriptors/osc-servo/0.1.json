@@ -27,18 +27,18 @@
       "accel_limit_q88",
       "drive_polarity",
       "stall_omega_max_cps",
+      "pos_error_counts",
       "l1_q016",
       "l2_q88",
       "l3_q88",
-      "pos_error_counts",
       "r_q12",
       "recip_ke_q",
       "b_i_q313",
       "fric_fc_counts",
       "fric_fv_q016",
       "ke_vpc_q",
-      "th_alpha_q24",
-      "th_g_q016",
+      "th_rise_q016",
+      "th_rise2_q016",
       "ntc_raw_ref",
       "ntc_t_ref_cc",
       "ntc_k1_q88",
@@ -343,7 +343,7 @@
       "kind": "bool"
     },
     {
-      "name": "thermal_tau_ms",
+      "name": "thermal_tau_s",
       "addr": 94,
       "width": 2,
       "access": "rw",
@@ -364,92 +364,71 @@
       "kind": "int"
     },
     {
-      "name": "recover_cc",
+      "name": "v_undervolt_counts",
       "addr": 100,
       "width": 2,
       "access": "rw",
-      "kind": "int"
+      "kind": "uint"
     },
     {
-      "name": "v_undervolt_counts",
+      "name": "thermal_tau2_s",
       "addr": 102,
       "width": 2,
       "access": "rw",
       "kind": "uint"
     },
     {
-      "name": "rtherm_i_min_counts",
-      "addr": 104,
-      "width": 2,
-      "access": "rw",
-      "kind": "uint"
-    },
-    {
-      "name": "rtherm_seat_band_counts",
-      "addr": 106,
-      "width": 2,
-      "access": "rw",
-      "kind": "uint"
-    },
-    {
-      "name": "rtherm_cold_band_q016",
-      "addr": 108,
-      "width": 2,
-      "access": "rw",
-      "kind": "uint"
-    },
-    {
-      "name": "l1_q016",
-      "addr": 110,
-      "width": 2,
-      "access": "rw",
-      "kind": "uint"
-    },
-    {
-      "name": "l2_q88",
-      "addr": 112,
-      "width": 2,
-      "access": "rw",
-      "kind": "uint"
-    },
-    {
-      "name": "l3_q88",
-      "addr": 114,
-      "width": 2,
-      "access": "rw",
-      "kind": "uint"
-    },
-    {
       "name": "pos_error_time_ticks",
-      "addr": 116,
+      "addr": 104,
       "width": 4,
       "access": "rw",
       "kind": "uint"
     },
     {
       "name": "pos_error_counts",
-      "addr": 120,
+      "addr": 108,
       "width": 2,
       "access": "rw",
       "kind": "uint"
     },
     {
       "name": "sensor_delta_max",
-      "addr": 122,
+      "addr": 110,
       "width": 2,
       "access": "rw",
       "kind": "uint"
     },
     {
       "name": "sensor_bad_count",
-      "addr": 124,
+      "addr": 112,
       "width": 1,
       "access": "rw",
       "kind": "uint"
     },
     {
       "name": "rail_fold_q8",
-      "addr": 126,
+      "addr": 114,
+      "width": 2,
+      "access": "rw",
+      "kind": "uint"
+    },
+    {
+      "name": "l1_q016",
+      "addr": 116,
+      "width": 2,
+      "access": "rw",
+      "kind": "uint"
+    },
+    {
+      "name": "l2_q88",
+      "addr": 118,
+      "width": 2,
+      "access": "rw",
+      "kind": "uint"
+    },
+    {
+      "name": "l3_q88",
+      "addr": 120,
       "width": 2,
       "access": "rw",
       "kind": "uint"
@@ -504,22 +483,15 @@
       "kind": "uint"
     },
     {
-      "name": "th_alpha_q24",
+      "name": "th_rise_q016",
       "addr": 142,
       "width": 2,
       "access": "rw",
       "kind": "uint"
     },
     {
-      "name": "th_g_q016",
+      "name": "th_rise2_q016",
       "addr": 144,
-      "width": 2,
-      "access": "rw",
-      "kind": "uint"
-    },
-    {
-      "name": "th_mu_q016",
-      "addr": 146,
       "width": 2,
       "access": "rw",
       "kind": "uint"

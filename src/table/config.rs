@@ -171,9 +171,8 @@ pub struct ConfigLimits {
     pub stall_time_ticks: u32,
     pub stall_omega_max_cps: u16,
     /// The continuous current: what the winding holds at its maximum
-    /// temperature. The I2t budget folds the ceiling toward it, the press
-    /// detector triggers over it and folds to it. 0 reads as the cap: no
-    /// budget, the press at the cap.
+    /// temperature. The press detector triggers over it and folds to it. 0
+    /// reads as the cap: the press at the cap.
     pub i_cont_counts: u16,
     /// The press fold lets go once the held current reads under this.
     pub stall_release_counts: u16,
@@ -187,10 +186,11 @@ pub struct ConfigLimits {
     pub openloop_zero_brake: bool,
     #[ct_field(skip)]
     pub _rsvd_align: u8,
-    /// The winding's thermal time constant: the I2t budget's leak. The
-    /// kernel runs it at the nearest power of two of its 16 ms period
-    /// (`kernel::phases::loops::limits::tau_shift`), 16 ms to 65.5 s.
-    pub thermal_tau_ms: u16,
+    /// The rotor heat node's time constant in seconds. The kernel runs it
+    /// at the nearest power of two of its 16 ms period
+    /// (`kernel::phases::loops::limits::tau_shift`), capped at the longest
+    /// leak, 524 s; 0 runs one period (16 ms) and 1 s runs 64 (1.02 s).
+    pub thermal_tau_s: u16,
 }
 
 // Boot limits until the host supplies nameplate and thermal values.
@@ -199,11 +199,11 @@ pub struct ConfigLimits {
 // rise, an assumed 5 ohm winding would hold about 0.45 A in free air.
 // The 250 mA default leaves unmeasured enclosure margin; the host must
 // replace it with the actual motor's rating. The leak uses the octave
-// below that reference constant, so a burst spends its budget sooner.
+// below that reference constant, so the estimate rises sooner.
 // Release stays below the fold so a held press does not unfold.
 pub const DEFAULT_CURRENT_LIMIT_MA: u16 = 500;
 pub const DEFAULT_I_CONT_MA: u16 = 250;
-pub const DEFAULT_THERMAL_TAU_MS: u16 = 4096;
+pub const DEFAULT_THERMAL_TAU_S: u16 = 4;
 pub const DEFAULT_DRIVE_POLARITY: bool = true;
 pub const DEFAULT_STALL_OMEGA_MAX_CPS: u16 = 500;
 pub const DEFAULT_STALL_TIME_TICKS: u32 = ms_ticks(500);
@@ -225,48 +225,29 @@ pub const DEFAULT_OC_TRIP_TICKS: u8 = 8;
 // `vmotor_counts`.
 pub const BURST_MAX_MV: u16 = 3200;
 
-/// Thermal derate/cutoff, undervolt floor, winding-R estimator gates.
+/// Thermal derate/cutoff on the winding estimate, undervolt floor, and
+/// the body node's leak: `thermal_tau2_s` in seconds to the nearest
+/// octave of the SLOW period like `thermal_tau_s`, 0 = no body node.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct ConfigThermal {
+    /// The derate: the ceiling is the cap under this, zero at the cutoff.
     pub derate_start_cc: i16,
-    #[ct_field(gt = &addr::thermal::RECOVER_CC)]
+    /// Where the overtemperature fault latches; the host's ack relatches
+    /// while the estimate still reads this or more.
     pub cutoff_cc: i16,
-    #[ct_field(lt = &addr::thermal::CUTOFF_CC)]
-    pub recover_cc: i16,
     pub v_undervolt_counts: u16,
-    pub rtherm_i_min_counts: u16,
+    pub thermal_tau2_s: u16,
 }
 
-// 80C derate onset / 100C cutoff / 90C recover.
+// 80C derate onset / 100C cutoff.
 pub const DEFAULT_DERATE_START_CC: i16 = 8000;
 pub const DEFAULT_CUTOFF_CC: i16 = 10000;
-pub const DEFAULT_RECOVER_CC: i16 = 9000;
 // True brown-out floor, not a battery-health line: the default must sit
 // below every legal supply, and a USB-fed 5 V bench bus idles at ~4.3 V.
 // Pack-health thresholds are per-product tuning, written by the host.
 // Reaches the chip in vcounts through `vmotor_counts`.
 pub const DEFAULT_V_UNDERVOLT_MV: u16 = 2900;
-// Under the class current limit, or the winding thermometer never samples.
-pub const DEFAULT_RTHERM_I_MIN_MA: u16 = 150;
-
-/// Winding thermometer seat rules: `rtherm_seat_band_counts` is the
-/// position band one seat spans (beyond it the same-seat ratio re-bases),
-/// `rtherm_cold_band_q016` the cold-R divergence that raises the
-/// recalibrate flag (Q0.16 of the stored cold R). Zero reads as the default.
-#[repr(C)]
-#[derive(Copy, Clone, Block)]
-pub struct ConfigThermalExt {
-    pub rtherm_seat_band_counts: u16,
-    pub rtherm_cold_band_q016: u16,
-}
-
-// Half a commutator period on a 308:1 train is ~2 output counts, and the pot
-// rests within that; a wider band let a 1.8-bar move (+/-3% of R) pass.
-pub const DEFAULT_RTHERM_SEAT_BAND_COUNTS: u16 = 2;
-// 3% = 8 C: above the in-servo seat cluster (+/-1.5%), under half of the
-// +7% the bench motor shifted after its first running.
-pub const DEFAULT_RTHERM_COLD_BAND_Q016: u16 = 1966;
 
 /// Fusion observer correction gains.
 #[repr(C)]
@@ -339,9 +320,10 @@ pub struct ConfigRegs {
     pub loop_position: ConfigLoopPosition,
     pub limits: ConfigLimits,
     pub thermal: ConfigThermal,
-    pub thermal_ext: ConfigThermalExt,
-    pub fusion: ConfigFusion,
     pub fault_cfg: ConfigFaultCfg,
+    pub fusion: ConfigFusion,
+    #[ct_section(skip)]
+    pub _rsvd_tail: [u8; 6],
 }
 
 /// Boot-time seed for `ControlTable.config`; stamped pre-IRQ, then host-owned.
@@ -363,7 +345,6 @@ pub struct CurrentDefaults {
     pub i_cont_counts: u16,
     pub stall_release_counts: u16,
     pub oc_trip_counts: u16,
-    pub rtherm_i_min_counts: u16,
 }
 
 impl CurrentDefaults {
@@ -383,12 +364,6 @@ impl CurrentDefaults {
                 vdd_mv,
             ),
             oc_trip_counts: current_counts(DEFAULT_OC_TRIP_MA, shunt_r_mohm, gain_milli, vdd_mv),
-            rtherm_i_min_counts: current_counts(
-                DEFAULT_RTHERM_I_MIN_MA,
-                shunt_r_mohm,
-                gain_milli,
-                vdd_mv,
-            ),
         }
     }
 }
@@ -508,7 +483,6 @@ mod tests {
         assert_eq!(d.i_cont_counts, 154);
         assert_eq!(d.stall_release_counts, 55);
         assert_eq!(d.oc_trip_counts, 1352);
-        assert_eq!(d.rtherm_i_min_counts, 92);
     }
 
     #[test]
