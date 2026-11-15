@@ -39,8 +39,9 @@ pub struct TelemetryMode {
     pub mode_active: u8,
     #[ct_field(access = ro)]
     pub fault_code: u8,
-    /// Velocity-loop feedback source behind `omega_hat_cps`: 0 = the pot
-    /// observer's omega, 1 = the back-EMF boxcar (estimator::OmegaSource).
+    /// Whether a back-EMF boxcar fed the velocity loop's speed this
+    /// period (`estimator::OmegaBlend`): 1 = `omega_bemf_cps` is that
+    /// boxcar, 0 = none closed.
     #[ct_field(access = ro)]
     pub omega_hat_src: u8,
     /// Why closed loop is refused, one bit per reason (`data_state` module
@@ -95,8 +96,9 @@ pub struct TelemetryTick {
     #[ct_field(access = ro)]
     pub current_trough: u16,
     /// Window-selected, bias-subtracted, settle-gained, signed current
-    /// (`window::i_from_frame`), held through windows the shunt cannot read,
-    /// 0 from the first tick nothing drives.
+    /// (`window::i_from_frame`), 0 from the first tick nothing drives.
+    /// Through windows the shunt cannot read it holds under OpenLoop and
+    /// is the current reference under the closed loops.
     #[ct_field(access = ro)]
     pub i_tick_counts: i16,
     /// Drive-window `va - vb`, logical sign, held through windows the
@@ -135,7 +137,8 @@ pub struct TelemetryEstimates {
     #[ct_field(access = ro)]
     pub theta_hat_q16: i32,
     /// Velocity-loop feedback, raw csQ16 ((counts/s) x 2^16) - published
-    /// unshifted; `omega_hat_src` names which estimate it is.
+    /// unshifted: the pot observer's omega plus the back-EMF boxcar's
+    /// fast part (`estimator::OmegaBlend`).
     #[ct_field(access = ro)]
     pub omega_hat_cps: i32,
     /// Disturbance-torque estimate, current counts.
@@ -151,12 +154,16 @@ pub struct TelemetryEstimates {
     pub t_winding_cc: i16,
     #[ct_field(access = ro)]
     pub vbus_counts: u16,
-    /// Back-EMF boxcar, whole c/s; 0 while a sub-floor window sits inside
-    /// the boxcar (`omega_hat_src` then reads 0 within a millisecond).
+    /// Back-EMF boxcar, whole c/s; 0 while none closed (`omega_hat_src`
+    /// reads 0 beside it).
     #[ct_field(access = ro)]
     pub omega_bemf_cps: i16,
-    /// Reserved, reads 0: the retired resistance thermometer's estimate;
-    /// the slot keeps the layout.
+    /// The winding resistance the control path reads, Q4.12 vcounts per
+    /// ccount: CALIB `r_q12` raised by copper's slope on the winding
+    /// estimate's rise over the NTC, saturating. The heat model's number,
+    /// not a measurement: `r_q12` itself with no heat, while no NTC curve
+    /// is set and on a failed NTC, 0 for an unidentified winding. Published
+    /// at the SLOW finish and at a configuration take.
     #[ct_field(access = ro)]
     pub r_hat_q12: u16,
 }
@@ -166,10 +173,10 @@ pub struct TelemetryEstimates {
 #[derive(Copy, Clone, Block)]
 pub struct TelemetryRefs {
     /// Zero-current sense-chain output in use, raw ADC counts, driver
-    /// awake: the boot rest measurement, then tracked from every settled
-    /// tick the shunt carries no current - torque off, a brake or coast, a
-    /// Slow-decay brake trough (`estimator::bias`). Published at the medium
-    /// boundary.
+    /// awake: the boot rest measurement, then tracked from one sample a
+    /// control period while the shunt carries no current - torque off, a
+    /// settled brake or coast, a Slow-decay brake trough
+    /// (`estimator::bias`). Published at the medium boundary.
     #[ct_field(access = ro)]
     pub current_bias_counts: u16,
     /// Boot-measured motor-terminal divider bias (terminals high-impedance),
