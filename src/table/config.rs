@@ -1,18 +1,5 @@
 use control_table::{Block, Enum, Section};
 
-/// Also CONFIG `openloop_decay`, OpenLoop's off-window decay (closed-loop
-/// modes force Slow): `repr(u8)`, and a discriminant outside `ALLOWED` is
-/// UB, so table writes gate on it.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Default, Enum)]
-#[repr(u8)]
-pub enum DecayMode {
-    /// Off-window = BRAKE (idle leg HIGH). DRV8212P-correct for usable torque.
-    #[default]
-    Slow = 0,
-    /// Off-window = COAST (idle leg LOW). Low EMI, near-zero avg current on DRV8212P.
-    Fast = 1,
-}
-
 /// Whole-count goal bound: the soft limits' table rule. The kernel's
 /// trajectory guard implies it and asserts so.
 pub const GOAL_LIM_COUNTS: i32 = 1 << 13;
@@ -192,16 +179,15 @@ pub struct ConfigLimits {
     pub stall_tau_trip_counts: u16,
     pub oc_trip_counts: u16,
     pub oc_trip_ticks: u8,
-    pub openloop_decay: DecayMode,
     /// true = Brake at zero commanded duty in OpenLoop (default coast).
     pub openloop_zero_brake: bool,
-    #[ct_field(skip)]
-    pub _rsvd_align: u8,
     /// The rotor heat node's time constant in seconds. The kernel runs it
     /// at the nearest power of two of its 16 ms period
     /// (`kernel::phases::loops::limits::tau_shift`), capped at the longest
     /// leak, 524 s; 0 runs one period (16 ms) and 1 s runs 64 (1.02 s).
     pub thermal_tau_s: u16,
+    #[ct_field(skip)]
+    pub _rsvd_align: u16,
 }
 
 // Boot limits until the host supplies nameplate and thermal values.
