@@ -93,6 +93,13 @@ fn build_descriptor() -> Descriptor {
     }
 }
 
+/// The descriptor as the text of its file.
+fn json(d: &Descriptor) -> String {
+    let mut json = serde_json::to_string_pretty(d).unwrap();
+    json.push('\n');
+    json
+}
+
 fn main() {
     let root = std::env::args()
         .nth(1)
@@ -100,16 +107,44 @@ fn main() {
     let d = build_descriptor();
     let dir = std::path::Path::new(&root).join(d.model);
     std::fs::create_dir_all(&dir).expect("create model dir");
-    let mut json = serde_json::to_string_pretty(&d).unwrap();
-    json.push('\n');
+    let json = json(&d);
     let path = dir.join(format!("{}.{}.json", d.firmware_major, d.firmware_minor));
     std::fs::write(&path, json).expect("write descriptor");
 }
 
 #[cfg(test)]
 mod tests {
+    use osc_servo_abi::descriptors;
     use osc_servo_abi::table::{ControlTable, LAYOUT_MAJOR, LAYOUT_MINOR};
     use serde_json::Value;
+
+    /// A new layout's file has to be added to `descriptors::ALL` by hand.
+    #[test]
+    fn the_crate_ships_the_descriptor_of_its_own_layout_last() {
+        let current = super::json(&super::build_descriptor());
+        assert!(descriptors::ALL.last() == Some(&current.as_str()));
+    }
+
+    #[test]
+    fn the_shipped_descriptors_are_one_model_oldest_layout_first() {
+        let layouts: Vec<(u64, u64)> = descriptors::ALL
+            .iter()
+            .map(|text| {
+                let d: Value = serde_json::from_str(text).unwrap();
+                assert_eq!(d["format"], 2);
+                assert_eq!(d["model"], "osc-servo");
+                assert_eq!(d["model_number"], 0x0101);
+                assert_eq!(d["table_size"], 1024);
+                let part = |key: &str| d[key].as_u64().unwrap();
+                (part("firmware_major"), part("firmware_minor"))
+            })
+            .collect();
+        assert!(layouts.windows(2).all(|w| w[0] < w[1]), "{layouts:?}");
+        assert_eq!(
+            layouts.last(),
+            Some(&(LAYOUT_MAJOR as u64, LAYOUT_MINOR as u64))
+        );
+    }
 
     #[test]
     fn descriptor_covers_all_fields_and_pins_id_bounds() {

@@ -546,6 +546,20 @@ mod tests {
     }
 
     #[test]
+    fn the_settle_gain_reads_by_8_tick_bands_and_at_unity_past_the_table() {
+        assert_eq!(SETTLE.q15_at(0), 37138, "under the start: the first band");
+        assert_eq!(SETTLE.q15_at(40), 37138);
+        assert_eq!(SETTLE.q15_at(47), 37138);
+        assert_eq!(SETTLE.q15_at(48), 35303);
+        assert_eq!(SETTLE.q15_at(40 + 8 * 20), 32785, "the last band");
+        assert_eq!(SETTLE.q15_at(40 + 8 * 21 - 1), 32785);
+        assert_eq!(SETTLE.q15_at(40 + 8 * 21), 1 << 15, "past the table");
+        assert_eq!(SETTLE.q15_at(u32::MAX), 1 << 15);
+        assert_eq!(SettleGain::UNITY.q15_at(0), 1 << 15);
+        assert_eq!(SettleGain::UNITY.q15_at(1000), 1 << 15);
+    }
+
+    #[test]
     fn a_settle_table_over_calibs_words_or_with_a_zero_is_refused() {
         const LONG: [u16; SETTLE_WORDS + 1] = [32768; SETTLE_WORDS + 1];
         let over = SettleGain {
