@@ -18,7 +18,7 @@ The crate is `no_std` and has no feature flags. It builds on stable Rust, from t
 | [`adc`] | the ADC code domain that some field rules are stated in |
 | [`pos_lut`] | the grid of the position table and the values of its registers |
 | [`descriptors`] | the JSON description of each table layout |
-| [`device`] | no items: the facts the protocol leaves to each device, such as how long a SAVE stalls the servo |
+| [`device`] | the facts the protocol leaves to each device, such as how long a SAVE stalls the servo, and the chip's figures among them as constants |
 
 # The crates it builds on
 
