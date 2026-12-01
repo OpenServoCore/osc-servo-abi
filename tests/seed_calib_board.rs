@@ -2,8 +2,8 @@
 //! This test is what the CI's Miri job runs that path with.
 
 use control_table::RegisterFile;
-use osc_servo_abi::board::CalibBoard;
 use osc_servo_abi::table::calib::{CalibCharacterization, NtcSite, SETTLE_WORDS};
+use osc_servo_abi::table::seed::CalibBoard;
 use osc_servo_abi::table::{ControlTableCell, TABLE_BYTES, field};
 
 fn board() -> CalibBoard {

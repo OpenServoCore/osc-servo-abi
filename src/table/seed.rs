@@ -1,12 +1,12 @@
 //! The words the boot seeds write.
 //!
 //! Each struct holds table words as they are stored, named by their fields,
-//! and is the input of a `seed_*` method of
-//! [`ControlTableCell`](crate::table::ControlTableCell). See "Seeding the
-//! table at boot" in the [`table`](crate::table) module.
+//! and is an input of a `seed_*` method of
+//! [`ControlTableCell`](super::ControlTableCell). See "Seeding the table at
+//! boot" in the [`table`](super) module.
 
+use super::calib::CalibCharacterization;
 use crate::baud::BaudRate;
-use crate::table::calib::CalibCharacterization;
 
 /// The CONFIG words that `seed_config_defaults` writes from the board's
 /// description: the bus settings and the physical travel. The host owns
