@@ -241,18 +241,7 @@ impl ControlTableCell {
         c.current_sense.oc_trip_ma = board.oc_trip_ma;
         c.current_sense.oc_trip_us = board.oc_trip_us;
         c.timing.bridge_min_ticks = board.bridge_min_ticks;
-        let dst = core::ptr::from_mut(&mut c.characterization).cast::<u16>();
-        let src = core::ptr::from_ref(&board.characterization).cast::<u16>();
-        // The firmware allows no `memcpy` call here, and a struct
-        // assignment compiles to one. The opaque count keeps the copy a
-        // loop, and the volatile store keeps the loop from becoming a
-        // `memcpy`.
-        let words = core::hint::black_box(core::mem::size_of::<CalibCharacterization>() / 2);
-        for i in 0..words {
-            // SAFETY: CalibCharacterization is repr(C) halfwords; `i` is
-            // inside both.
-            unsafe { dst.add(i).write_volatile(src.add(i).read()) };
-        }
+        c.characterization = board.characterization;
     }
 
     /// Writes the output of the current sense at zero current as measured
