@@ -52,6 +52,7 @@ The guide is in [`docs`](docs), one file per topic. `cargo doc --open` shows the
 | [Overview](docs/overview.md) | The modules, and where the crate holds what the protocol leaves to each device. |
 | [The control table](docs/table.md) | The regions, the common blocks, the layout versions, the units of the fields, and how the firmware seeds the table at boot. |
 | [Descriptors](docs/descriptors.md) | The JSON files, how a host picks one for a servo, and the tool that writes them. |
+| [Device facts](docs/device.md) | What the protocol leaves each device to state: how long SAVE and FACTORY stall, the traffic the servo serves in time, which profile reads arrive whole, and the bootloader. |
 
 ## Status
 

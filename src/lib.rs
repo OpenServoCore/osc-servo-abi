@@ -5,6 +5,8 @@ pub mod adc;
 pub mod baud;
 pub mod board;
 pub mod descriptors;
+#[doc = include_str!("../docs/device.md")]
+pub mod device {}
 pub mod models;
 pub mod pos_lut;
 pub mod table;
