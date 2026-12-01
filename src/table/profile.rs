@@ -62,20 +62,6 @@ pub struct ProfileRegs {
     pub slots: ProfileSlots,
 }
 
-impl ProfileRegs {
-    /// Returns the span words of `slot`, or `None` past the last slot.
-    #[inline]
-    pub fn slot_words(&self, slot: u8) -> Option<&[u16; SPANS_PER_SLOT]> {
-        if slot >= PROFILE_SLOTS {
-            return None;
-        }
-        let at = slot as usize * SPANS_PER_SLOT;
-        self.slots.profile_words[at..at + SPANS_PER_SLOT]
-            .try_into()
-            .ok()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -97,14 +83,6 @@ mod tests {
         // count 0 = disabled, at any address.
         assert_eq!(span_of(span_word(0x0200, 0)), None);
         assert_eq!(span_of(0), None);
-    }
-
-    #[test]
-    fn slot_words_bounds() {
-        let r = ProfileRegs::new();
-        assert!(r.slot_words(0).is_some());
-        assert!(r.slot_words(PROFILE_SLOTS - 1).is_some());
-        assert!(r.slot_words(PROFILE_SLOTS).is_none());
     }
 
     #[test]
