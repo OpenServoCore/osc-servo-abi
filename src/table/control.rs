@@ -84,7 +84,7 @@ pub struct ControlLifecycle {
 /// host died mid-run only has to be told 0. `burst_page` picks the page of
 /// the capture that the BURST region shows. `burst_chans` picks the extra
 /// channels sampled behind the shunt and their layout
-/// ([`chans`](crate::table::burst::chans)). It is latched with
+/// ([`BurstChans`](crate::table::burst::BurstChans)). It is latched with
 /// `burst_duty_q15` at the arm.
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Block)]
@@ -104,9 +104,9 @@ pub struct ControlBurst {
     /// The page of a finished capture that the BURST region shows, from
     /// 0 to [`PAGES`](crate::table::burst::PAGES) - 1.
     pub burst_page: u8,
-    /// The [`chans`](crate::table::burst::chans) bits, read at the arm.
-    #[ct_field(le = crate::table::burst::chans::ALL)]
-    pub burst_chans: u8,
+    /// The extra channels and their layout, read at the arm. A write with
+    /// a bit the type does not define is refused.
+    pub burst_chans: crate::table::burst::BurstChans,
     /// Reserved.
     #[ct_field(skip)]
     pub _rsvd_align: u8,

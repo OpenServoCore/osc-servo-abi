@@ -15,7 +15,8 @@
 //! page's. Any other value means a copy was under way, and the host reads
 //! again.
 
-use control_table::{Block, Section};
+use bitflags::bitflags;
+use control_table::{Block, Flags, Section};
 
 /// Samples per capture, a whole number of pages. At the ADC's conversion
 /// period of 1.083 us it is a window of about 1.04 ms. Every frame length
@@ -44,39 +45,48 @@ pub mod state {
     pub const REJECTED: u8 = 4;
 }
 
-/// The bits of `burst_chans`. The shunt is slot 0 of every frame, and the
-/// selected extras follow in bit order. `INTERLEAVE` puts one more shunt
-/// slot ahead of every extra after the first, so the shunt keeps every
-/// second conversion. `VMOTOR_A | VMOTOR_B | INTERLEAVE` is the frame
+/// The bits of `burst_chans`, the extra channels of a capture and their
+/// layout. The shunt is slot 0 of every frame, and the selected extras
+/// follow in bit order. [`INTERLEAVE`](Self::INTERLEAVE) puts one more
+/// shunt slot ahead of every extra after the first, so the shunt keeps
+/// every second conversion. `VMOTOR_A | VMOTOR_B | INTERLEAVE` is the frame
 /// shunt, A, shunt, B.
-pub mod chans {
-    /// The A terminal's tap.
-    pub const VMOTOR_A: u8 = 1 << 0;
-    /// The B terminal's tap.
-    pub const VMOTOR_B: u8 = 1 << 1;
-    /// The rail's tap.
-    pub const VBUS: u8 = 1 << 2;
-    /// A shunt slot ahead of every extra after the first.
-    pub const INTERLEAVE: u8 = 1 << 3;
-    /// The extra channels.
-    pub const EXTRAS: u8 = VMOTOR_A | VMOTOR_B | VBUS;
-    /// Every defined bit.
-    pub const ALL: u8 = EXTRAS | INTERLEAVE;
+#[derive(Copy, Clone, PartialEq, Eq, Hash, Default, Flags)]
+pub struct BurstChans(u8);
+
+bitflags! {
+    impl BurstChans: u8 {
+        /// Bit 0, the A terminal's tap.
+        const VMOTOR_A = 1 << 0;
+        /// Bit 1, the B terminal's tap.
+        const VMOTOR_B = 1 << 1;
+        /// Bit 2, the rail's tap.
+        const VBUS = 1 << 2;
+        /// Bit 3, a shunt slot ahead of every extra after the first.
+        const INTERLEAVE = 1 << 3;
+    }
 }
 
-/// Returns the conversions per frame for a `chans` mask.
-#[inline]
-pub const fn frame_len(mask: u8) -> u8 {
-    let n = (mask & chans::EXTRAS).count_ones() as u8;
-    if mask & chans::INTERLEAVE != 0 && n > 0 {
-        2 * n
-    } else {
-        1 + n
+flags_debug!(BurstChans);
+
+impl BurstChans {
+    /// The extra channels, every bit but [`INTERLEAVE`](Self::INTERLEAVE).
+    pub const EXTRAS: Self = Self::VMOTOR_A.union(Self::VMOTOR_B).union(Self::VBUS);
+
+    /// Returns the conversions per frame.
+    #[inline]
+    pub const fn frame_len(self) -> u8 {
+        let n = self.intersection(Self::EXTRAS).bits().count_ones() as u8;
+        if self.contains(Self::INTERLEAVE) && n > 0 {
+            2 * n
+        } else {
+            1 + n
+        }
     }
 }
 
 /// The widest frame: a shunt ahead of every extra.
-pub const FRAME_MAX: usize = frame_len(chans::ALL) as usize;
+pub const FRAME_MAX: usize = BurstChans::all().frame_len() as usize;
 
 /// The values of `burst_start_dir` and `burst_restore_dir`: the direction
 /// bit of the PWM timer as the chip holds it. With center-aligned PWM,
@@ -142,8 +152,9 @@ pub struct BurstWindow {
     pub burst_restore_dir: u8,
     /// The `burst_chans` the capture was armed with.
     #[ct_field(access = ro)]
-    pub burst_chans_echo: u8,
-    /// The conversions per frame, [`frame_len`] of `burst_chans_echo`.
+    pub burst_chans_echo: BurstChans,
+    /// The conversions per frame, the
+    /// [`frame_len`](BurstChans::frame_len) of `burst_chans_echo`.
     #[ct_field(access = ro)]
     pub burst_frame_len: u8,
     /// Reserved.
@@ -200,12 +211,16 @@ mod tests {
     fn frame_len_counts_the_shunt_and_every_extra() {
         let expect = [1, 2, 2, 3, 2, 3, 3, 4, 1, 2, 2, 4, 2, 4, 4, 6];
         for (mask, &len) in expect.iter().enumerate() {
-            let n = frame_len(mask as u8);
+            let n = BurstChans::from_bits_retain(mask as u8).frame_len();
             assert_eq!(n, len, "chans {mask:#06b}");
             assert_eq!(BURST_LEN % n as usize, 0, "chans {mask:#06b}");
             assert_eq!((BURST_LEN / 2) % n as usize, 0, "chans {mask:#06b}");
         }
-        assert_eq!(chans::ALL, 15);
+        assert_eq!(BurstChans::all().bits(), 15);
+        assert_eq!(
+            BurstChans::EXTRAS | BurstChans::INTERLEAVE,
+            BurstChans::all()
+        );
         assert_eq!(FRAME_MAX, 6);
     }
 

@@ -1,5 +1,23 @@
 #![doc = include_str!("../../docs/table.md")]
 
+// `Debug` for a flags type that names its set flags, like
+// `FaultFlags(OVER_CURRENT | STALL)`. An empty set reads `FaultFlags(0x0)`.
+macro_rules! flags_debug {
+    ($($ty:ident),+ $(,)?) => {$(
+        impl core::fmt::Debug for $ty {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                f.write_str(concat!(stringify!($ty), "("))?;
+                if self.is_empty() {
+                    write!(f, "{:#x}", self.bits())?;
+                } else {
+                    bitflags::parser::to_writer(self, &mut *f)?;
+                }
+                f.write_str(")")
+            }
+        }
+    )+};
+}
+
 pub mod burst;
 pub mod calib;
 pub mod config;
@@ -273,7 +291,7 @@ mod tests {
     use super::config::addr as config_addr;
     use super::identity::addr as identity_addr;
     use super::telemetry::addr as telemetry_addr;
-    use control_table::descriptor::{EnumVariant, FieldKind};
+    use control_table::descriptor::{EnumVariant, FieldKind, FlagDesc};
 
     /// Pins the three common blocks: identity at the table's front, status
     /// at TELEMETRY's front, the bus settings at CONFIG's front, and the
@@ -424,15 +442,24 @@ mod tests {
         assert!(by("burst_arm").writable);
         assert!(by("burst_page").writable);
 
-        // The extras mask: a scalar with an immediate ceiling, so the bound
-        // exports and a host can read it off the descriptor.
+        // The extras mask is a flags field: its rule is the type's mask and
+        // not a bound, and the descriptor names the bits.
         let chans = by("burst_chans");
         assert!(chans.writable);
-        assert_eq!(chans.kind, FieldKind::Uint);
         assert_eq!(chans.width, 1);
+        assert_eq!((chans.min, chans.max), (None, None));
+        let FieldKind::Flags(bits) = chans.kind else {
+            panic!("burst_chans is {:?}", chans.kind)
+        };
+        let named = |name, mask| FlagDesc { name, mask };
         assert_eq!(
-            (chans.min, chans.max),
-            (None, Some(super::burst::chans::ALL as i32))
+            bits,
+            [
+                named("VMOTOR_A", 1),
+                named("VMOTOR_B", 2),
+                named("VBUS", 4),
+                named("INTERLEAVE", 8),
+            ]
         );
     }
 

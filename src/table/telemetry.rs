@@ -1,21 +1,237 @@
 //! The TELEMETRY region: the status block, the state, the estimates, the
-//! samples of one tick and the servo's health.
+//! samples of one tick and the servo's health, and the types of its flag
+//! registers.
 
-use control_table::{Block, Section};
+use crate::table::Mode;
+use bitflags::bitflags;
+use control_table::{Block, Enum, Flags, Section};
 
-/// `status_flags` bit 0: unsaved, a persisted byte (CONFIG, PROFILE,
-/// CALIB or the position table) modified since boot or the last SAVE.
-pub const STATUS_FLAG_UNSAVED: u8 = 1 << 0;
-/// `status_flags` bit 1: boot loaded no CONFIG image (blank, unreadable
-/// or of another layout), so the board's defaults run.
-pub const STATUS_FLAG_CONFIG_DEFAULTS: u8 = 1 << 1;
-/// `status_flags` bit 2: boot loaded no CALIB image, so the class
-/// defaults and the identity position table run.
-pub const STATUS_FLAG_CALIB_DEFAULTS: u8 = 1 << 2;
-/// The bits a successful SAVE clears. After it the table in RAM is the one
-/// stored, and the one the next boot loads.
-pub const STATUS_SAVE_CLEARS: u8 =
-    STATUS_FLAG_UNSAVED | STATUS_FLAG_CONFIG_DEFAULTS | STATUS_FLAG_CALIB_DEFAULTS;
+/// The bits of `fault_flags`, the alarm register (protocol sec 4.3). Each
+/// bit is a fault that latched. The constants carry the names the firmware
+/// gives the bits. Bit 5 is unassigned.
+#[derive(Copy, Clone, PartialEq, Eq, Hash, Default, Flags)]
+pub struct FaultFlags(u8);
+
+bitflags! {
+    impl FaultFlags: u8 {
+        /// Bit 0. The current read over `oc_trip_counts` in size for
+        /// `oc_trip_ticks` readings in a row.
+        const OVER_CURRENT = 1 << 0;
+        /// Bit 1. `t_winding_cc` read `cutoff_cc` or more.
+        const OVER_TEMP = 1 << 1;
+        /// Bit 2. A press or a collision under
+        /// [`StallResponse::Fault`](crate::table::StallResponse::Fault).
+        const STALL = 1 << 2;
+        /// Bit 3. In Position, the profile and the position estimate were
+        /// more than `pos_error_counts` apart, in either direction, for
+        /// `pos_error_time_ticks`.
+        const POSITION_ERROR = 1 << 3;
+        /// Bit 4. The raw position jumped by more than `sensor_delta_max` on
+        /// `sensor_bad_count` medium periods in a row, or the ADC scan a
+        /// control tick waits for never arrived.
+        const SENSOR = 1 << 4;
+        /// Bit 6. Torque is on in a mode that `refused_modes` holds.
+        const CONFIG = 1 << 6;
+        /// Bit 7. The `bus_deadman_ticks` countdown ran out.
+        const DEADMAN = 1 << 7;
+    }
+}
+
+/// The value of `fault_code`, the kind of the fault that latched last.
+/// Each kind but [`None`](Self::None) is the fault of one bit of
+/// [`FaultFlags`], and [`flag`](Self::flag) gives that bit. Codes 6 and 8
+/// are unassigned.
+#[repr(u8)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Default, Enum)]
+pub enum FaultCode {
+    /// No fault latched since the acknowledgement.
+    #[default]
+    None = 0,
+    /// The fault of [`FaultFlags::OVER_CURRENT`].
+    OverCurrent = 1,
+    /// The fault of [`FaultFlags::OVER_TEMP`].
+    OverTemp = 2,
+    /// The fault of [`FaultFlags::STALL`].
+    Stall = 3,
+    /// The fault of [`FaultFlags::POSITION_ERROR`].
+    PositionError = 4,
+    /// The fault of [`FaultFlags::SENSOR`].
+    Sensor = 5,
+    /// The fault of [`FaultFlags::CONFIG`].
+    Config = 7,
+    /// The fault of [`FaultFlags::DEADMAN`].
+    Deadman = 9,
+}
+
+impl FaultCode {
+    /// Returns the kind with the code `code`, or `None` for a code that is
+    /// not assigned.
+    pub const fn from_u8(code: u8) -> Option<Self> {
+        Some(match code {
+            0 => Self::None,
+            1 => Self::OverCurrent,
+            2 => Self::OverTemp,
+            3 => Self::Stall,
+            4 => Self::PositionError,
+            5 => Self::Sensor,
+            7 => Self::Config,
+            9 => Self::Deadman,
+            _ => return None,
+        })
+    }
+
+    /// Returns the `fault_flags` bit of this kind, empty for
+    /// [`None`](Self::None).
+    pub const fn flag(self) -> FaultFlags {
+        match self {
+            Self::None => FaultFlags::empty(),
+            Self::OverCurrent => FaultFlags::OVER_CURRENT,
+            Self::OverTemp => FaultFlags::OVER_TEMP,
+            Self::Stall => FaultFlags::STALL,
+            Self::PositionError => FaultFlags::POSITION_ERROR,
+            Self::Sensor => FaultFlags::SENSOR,
+            Self::Config => FaultFlags::CONFIG,
+            Self::Deadman => FaultFlags::DEADMAN,
+        }
+    }
+}
+
+/// The bits of `status_flags`, the state of the saved images. Bits 3 to 7
+/// are reserved.
+#[derive(Copy, Clone, PartialEq, Eq, Hash, Default, Flags)]
+pub struct StatusFlags(u8);
+
+bitflags! {
+    impl StatusFlags: u8 {
+        /// Bit 0. Since boot or the last SAVE, a committed write covered a
+        /// byte of CONFIG, CALIB or PROFILE, an ASSIGN set the ID, or a
+        /// position table STORE or COMMIT ran. A write of the value already
+        /// there sets it too.
+        const UNSAVED = 1 << 0;
+        /// Bit 1. Boot loaded no CONFIG image, because the slots were blank,
+        /// unreadable or of another layout, so the board's defaults run.
+        const CONFIG_DEFAULTS = 1 << 1;
+        /// Bit 2. Boot loaded no CALIB image, so the class defaults and the
+        /// identity position table run.
+        const CALIB_DEFAULTS = 1 << 2;
+    }
+}
+
+impl StatusFlags {
+    /// The bits a successful SAVE clears, all three. After it the table in
+    /// RAM is the one stored, and the one the next boot loads.
+    pub const SAVE_CLEARS: Self = Self::all();
+}
+
+/// A set of [`Mode`]s, one bit per mode at `1 << mode`. It is the type of
+/// `refused_modes`.
+#[derive(Copy, Clone, PartialEq, Eq, Hash, Default, Flags)]
+pub struct ModeSet(u8);
+
+bitflags! {
+    impl ModeSet: u8 {
+        /// Bit 0, [`Mode::OpenLoop`].
+        const OPEN_LOOP = 1 << Mode::OpenLoop as u8;
+        /// Bit 1, [`Mode::Current`].
+        const CURRENT = 1 << Mode::Current as u8;
+        /// Bit 2, [`Mode::Velocity`].
+        const VELOCITY = 1 << Mode::Velocity as u8;
+        /// Bit 3, [`Mode::Position`].
+        const POSITION = 1 << Mode::Position as u8;
+    }
+}
+
+impl ModeSet {
+    /// Returns the set that holds `mode` alone.
+    pub const fn of(mode: Mode) -> Self {
+        Self::from_bits_retain(1 << mode as u8)
+    }
+
+    /// Returns `true` when the set holds `mode`.
+    pub const fn holds(self, mode: Mode) -> bool {
+        self.contains(Self::of(mode))
+    }
+}
+
+/// The bits of `limit_flags`, the limits that hold the command back. The
+/// constants carry the names the firmware gives the bits.
+///
+/// With neither [`RAIL`](Self::RAIL) nor [`GOAL`](Self::GOAL) set, the cap
+/// `current_limit_counts` is the lowest of the three ceilings. A tie
+/// between the rail fold and the goal under the cap sets both. A press
+/// fold ([`YIELD`](Self::YIELD)) can hold `i_lim_counts` lower still.
+#[derive(Copy, Clone, PartialEq, Eq, Hash, Default, Flags)]
+pub struct LimitFlags(u8);
+
+bitflags! {
+    impl LimitFlags: u8 {
+        /// Bit 0. The command sat at the current ceiling. In OpenLoop the
+        /// duty ceiling held the duty under the goal, and in the closed
+        /// loops the current reference sat at `i_lim_counts`.
+        const CEILING = 1 << 0;
+        /// Bit 1. A press or a collision folded the limit to
+        /// `yield_current_counts`.
+        const YIELD = 1 << 1;
+        /// Bit 2. A soft limit, or a physical limit while the soft limits
+        /// are off, closed the side of the band toward it.
+        const ENDSTOP = 1 << 2;
+        /// Bit 3. The `stall_permit` lease is live.
+        const PERMIT = 1 << 3;
+        /// Bit 4. In Current mode, the fold under `speed_ceiling_cps` sits
+        /// under the composed limit.
+        const SPEED = 1 << 4;
+        /// Bit 5. `current_limit_counts` or `speed_ceiling_cps` is 0, so
+        /// every closed-loop mode is refused.
+        const UNSET = 1 << 5;
+        /// Bit 6. The rail fold binds under the cap.
+        const RAIL = 1 << 6;
+        /// Bit 7. `goal_current` binds under the cap.
+        const GOAL = 1 << 7;
+    }
+}
+
+/// The bits of `tick_flags`, written every control tick.
+#[derive(Copy, Clone, PartialEq, Eq, Hash, Default, Flags)]
+pub struct TickFlags(u16);
+
+bitflags! {
+    impl TickFlags: u16 {
+        /// Bit 0. The shunt read the window `duty_ticks` drove, so
+        /// `i_tick_counts` is fresh and not held.
+        const I_VALID = 1 << 0;
+        /// Bit 1. A fault is latched.
+        const FAULT = 1 << 1;
+        /// Bit 2. The terminal taps read the window, so `vdiff_counts` is
+        /// fresh.
+        const V_VALID = 1 << 2;
+    }
+}
+
+/// The bits of `therm_flags`, the state of the winding estimate. Bits 2 to
+/// 7 are reserved and 0.
+#[derive(Copy, Clone, PartialEq, Eq, Hash, Default, Flags)]
+pub struct ThermFlags(u8);
+
+bitflags! {
+    impl ThermFlags: u8 {
+        /// Bit 0. No NTC curve is set (`ntc_k1_q88` is 0). `t_winding_cc`
+        /// then reads `i16::MIN`.
+        const UNSET = 1 << 0;
+        /// Bit 1. The NTC reads within 8 counts of a rail, with or without a
+        /// curve, or the curve gives a temperature outside -40.00 C to
+        /// 150.00 C.
+        const NTC_FAULT = 1 << 1;
+    }
+}
+
+flags_debug!(
+    FaultFlags,
+    StatusFlags,
+    ModeSet,
+    LimitFlags,
+    TickFlags,
+    ThermFlags
+);
 
 /// The TELEMETRY common block, at the front of the region. A host clears a
 /// counter by writing 0. The firmware adds to a counter without a lock, so
@@ -27,38 +243,12 @@ pub struct TelemetryCommon {
     /// host reads it when a status has ALERT set. Any set bit turns the
     /// drive off. The `torque_enable` edge from false to true is the only
     /// acknowledgement. It clears every bit, and a condition still present
-    /// latches again. The bits, by their names in the firmware:
-    ///
-    /// - bit 0 `BIT_OVER_CURRENT`: the current read over `oc_trip_counts`
-    ///   in size for `oc_trip_ticks` readings in a row.
-    /// - bit 1 `BIT_OVER_TEMP`: `t_winding_cc` read `cutoff_cc` or more.
-    /// - bit 2 `BIT_STALL`: a press or a collision under
-    ///   [`StallResponse::Fault`](crate::table::StallResponse::Fault).
-    /// - bit 3 `BIT_POSITION_ERROR`: in Position, the profile and the
-    ///   position estimate were more than `pos_error_counts` apart, in
-    ///   either direction, for `pos_error_time_ticks`.
-    /// - bit 4 `BIT_SENSOR`: the raw position jumped by more than
-    ///   `sensor_delta_max` on `sensor_bad_count` medium periods in a row,
-    ///   or the ADC scan a control tick waits for never arrived.
-    /// - bit 5: unassigned.
-    /// - bit 6 `BIT_CONFIG`: torque is on in a mode `refused_modes` holds.
-    /// - bit 7 `BIT_DEADMAN`: the `bus_deadman_ticks` countdown ran out.
+    /// latches again.
     #[ct_field(access = ro)]
-    pub fault_flags: u8,
-    /// The `STATUS_FLAG_*` bits:
-    ///
-    /// - bit 0 [`STATUS_FLAG_UNSAVED`]: since boot or the last SAVE, a
-    ///   committed write covered a byte of CONFIG, CALIB or PROFILE, an
-    ///   ASSIGN set the ID, or a position table STORE or COMMIT ran. A
-    ///   write of the value already there sets it too.
-    /// - bit 1 [`STATUS_FLAG_CONFIG_DEFAULTS`]: boot loaded no CONFIG
-    ///   image.
-    /// - bit 2 [`STATUS_FLAG_CALIB_DEFAULTS`]: boot loaded no CALIB image.
-    /// - bits 3 to 7: reserved.
-    ///
-    /// A successful SAVE clears all three.
+    pub fault_flags: FaultFlags,
+    /// The state of the saved images. A successful SAVE clears every bit.
     #[ct_field(access = ro)]
-    pub status_flags: u8,
+    pub status_flags: StatusFlags,
     /// The clock trim the servo has applied (protocol sec 8.3), in signed
     /// trim steps of the chip from its factory setting. Positive is
     /// slower. It is not saved.
@@ -83,62 +273,31 @@ pub struct TelemetryCommon {
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Block)]
 pub struct TelemetryState {
-    /// The [`Mode`](crate::table::Mode) value the servo read from `mode` at
+    /// The [`Mode`] value the servo read from `mode` at
     /// its last medium period, torque on or off. An image built for
     /// experiments always reads `OpenLoop`.
     #[ct_field(access = ro)]
     pub mode_active: u8,
     /// The kind of the fault that latched last since the acknowledgement,
-    /// or 0. A fault whose bit is already set does not change it. The
-    /// codes, by their names in the firmware:
-    ///
-    /// - 0 `CODE_NONE`: no fault.
-    /// - 1 `CODE_OVER_CURRENT`, 2 `CODE_OVER_TEMP`, 3 `CODE_STALL`,
-    ///   4 `CODE_POSITION_ERROR`, 5 `CODE_SENSOR`: the fault of
-    ///   `fault_flags` bit 0 to 4.
-    /// - 7 `CODE_CONFIG`: the fault of bit 6.
-    /// - 9 `CODE_DEADMAN`: the fault of bit 7.
-    ///
-    /// Codes 6 and 8 are unassigned.
+    /// or [`FaultCode::None`]. A fault whose bit is already set does not
+    /// change it.
     #[ct_field(access = ro)]
-    pub fault_code: u8,
-    /// The modes the servo refuses now, one bit per
-    /// [`Mode`](crate::table::Mode) at `1 << mode`. It follows a write that
-    /// changes it within a medium period, torque on or off. The experiment
-    /// image refuses nothing and reads 0.
+    pub fault_code: FaultCode,
+    /// The modes the servo refuses now. It follows a write that changes
+    /// it within a medium period, torque on or off. The experiment image
+    /// refuses nothing and reads empty.
     ///
-    /// - bits 2 and 3 (Velocity, Position): `ke_vpc_q412` or
+    /// - Velocity and Position are refused while `ke_vpc_q412` or
     ///   `recip_ke_q610` is 0.
-    /// - bits 1 to 3 (Current, Velocity, Position): `current_limit_counts`
-    ///   or `speed_ceiling_cps` is 0.
-    /// - bit 0 (OpenLoop) is never set.
+    /// - Current, Velocity and Position are refused while
+    ///   `current_limit_counts` or `speed_ceiling_cps` is 0.
+    /// - OpenLoop is never refused.
     #[ct_field(access = ro)]
-    pub refused_modes: u8,
-    /// Which limit holds the command back, one bit per reason. 0 is none.
-    /// It is updated every medium period, torque on or off. The bits, by
-    /// their names in the firmware:
-    ///
-    /// - bit 0 `CEILING`: the command sat at the current ceiling. In
-    ///   OpenLoop the duty ceiling held the duty under the goal, and in
-    ///   the closed loops the current reference sat at `i_lim_counts`.
-    /// - bit 1 `YIELD`: a press or a collision folded the limit to
-    ///   `yield_current_counts`.
-    /// - bit 2 `ENDSTOP`: a soft limit, or a physical limit while the soft
-    ///   limits are off, closed the side of the band toward it.
-    /// - bit 3 `PERMIT`: the `stall_permit` lease is live.
-    /// - bit 4 `SPEED`: in Current mode, the fold under
-    ///   `speed_ceiling_cps` sits under the composed limit.
-    /// - bit 5 `UNSET`: `current_limit_counts` or `speed_ceiling_cps` is 0,
-    ///   so every closed-loop mode is refused.
-    /// - bit 6 `RAIL`: the rail fold binds under the cap.
-    /// - bit 7 `GOAL`: `goal_current` binds under the cap.
-    ///
-    /// With neither bit 6 nor bit 7 set, the cap `current_limit_counts` is
-    /// the lowest of the three ceilings. A tie between the rail fold and
-    /// the goal under the cap sets both. A press fold (bit 1) can hold
-    /// `i_lim_counts` lower still.
+    pub refused_modes: ModeSet,
+    /// Which limit holds the command back, one bit per reason. Empty is
+    /// none. It is updated every medium period, torque on or off.
     #[ct_field(access = ro)]
-    pub limit_flags: u8,
+    pub limit_flags: LimitFlags,
 }
 
 /// The samples of one control tick, in counts. All of its fields belong to
@@ -200,26 +359,15 @@ pub struct TelemetryTick {
     /// counts.
     #[ct_field(access = ro)]
     pub vmotor_b_trough: u16,
-    /// [`tick_flag`] bits: the shunt window was read, a fault is
-    /// latched, the terminal window was read.
+    /// Whether the shunt window was read, a fault is latched and the
+    /// terminal window was read.
     #[ct_field(access = ro)]
-    pub tick_flags: u16,
+    pub tick_flags: TickFlags,
     /// The count of control ticks that ran since boot. It wraps, and it
     /// does not count while a shunt capture runs. Its low 16 bits are the
     /// `tick` of a TEL frame (protocol sec 4.4).
     #[ct_field(access = ro)]
     pub sample_tick: u32,
-}
-
-/// `TelemetryTick::tick_flags` bits, written every tick.
-pub mod tick_flag {
-    /// The shunt read the window `duty_ticks` drove: `i_tick_counts` is
-    /// fresh, not held.
-    pub const I_VALID: u16 = 1 << 0;
-    /// A fault is latched.
-    pub const FAULT: u16 = 1 << 1;
-    /// The terminal taps read the window: `vdiff_counts` is fresh.
-    pub const V_VALID: u16 = 1 << 2;
 }
 
 /// The estimates, in counts, updated every medium period.
@@ -255,16 +403,9 @@ pub struct TelemetryEstimates {
     /// estimate's base.
     #[ct_field(access = ro)]
     pub t_ntc_cc: i16,
-    /// The state of the winding estimate:
-    ///
-    /// - bit 0 `UNSET`: no NTC curve is set (`ntc_k1_q88` is 0).
-    ///   `t_winding_cc` then reads `i16::MIN`.
-    /// - bit 1 `NTC_FAULT`: the NTC reads within 8 counts of a rail, with
-    ///   or without a curve, or the curve gives a temperature outside
-    ///   -40.00 C to 150.00 C.
-    /// - bits 2 to 7: reserved and 0.
+    /// The state of the winding estimate.
     #[ct_field(access = ro)]
-    pub therm_flags: u8,
+    pub therm_flags: ThermFlags,
     /// 1 when a back-EMF measurement fed the velocity loop's speed this
     /// period, and `omega_bemf_cps` is that measurement. 0 when there was
     /// none.
