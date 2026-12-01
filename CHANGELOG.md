@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.1.0 (unreleased)
+
+The first release. It describes table layout 0.2.
+
+- `table`: `ControlTable` and its seven regions (IDENTITY, TELEMETRY, CONTROL, CONFIG, CALIB, PROFILE, BURST), the generated `addr` and `field` modules, the region bases and sizes, `LAYOUT_MAJOR` and `LAYOUT_MINOR`, the capability and status bits, the CONFIG defaults, the board inputs the protection limits and CALIB are seeded from, and the `seed_*` methods on `ControlTableCell`.
+- `table::hooks`: `ControlTableHookEvents`, the trait the firmware implements to act on a write to `id`, `baud_rate_idx`, `response_deadline_us` or `tel_count`.
+- `baud`: `BaudRate`, the four bus rates, and the rescue rate.
+- `tel`: the TEL burst rate, the longest row, the rows per frame and `RowCheck`.
+- `models`: the model-number registry and `MODEL_OSC_SERVO`.
+- `version`: `pack_version` and `unpack_version`.
+- `adc` and `pos_lut`: the ADC code domain and the position table's grid.
+- `descriptors`: the JSON descriptors of layouts 0.1 and 0.2, and `descriptors::ALL`.
+- The `table-export` tool, which writes the descriptor of the current layout.
