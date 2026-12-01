@@ -365,8 +365,7 @@ pub struct CalibBoard {
 
 impl CalibBoard {
     /// Makes the block from the board's values. It keeps the first
-    /// [`SETTLE_WORDS`] settle bands and the low 16 bits of
-    /// `rail_source_mohm`, so the caller checks the values with
+    /// [`SETTLE_WORDS`] settle bands, so the caller checks the values with
     /// [`Self::violation`] first.
     pub const fn from_board(
         bridge_min_ticks: u16,
@@ -384,7 +383,7 @@ impl CalibBoard {
             bridge_min_ticks,
             oc_trip_ma: protection.oc_trip_ma,
             oc_trip_us: protection.oc_trip_us,
-            rail_source_mohm: protection.rail_source_mohm as u16,
+            rail_source_mohm: protection.rail_source_mohm,
             characterization: CalibCharacterization {
                 i_settle_start_ticks: settle.start_ticks,
                 i_settle_q15,
@@ -402,11 +401,7 @@ impl CalibBoard {
 
     /// Returns the rule the board's values break as CALIB words, or `None`.
     #[must_use]
-    pub const fn violation(
-        settle: &SettleGain,
-        protection: &ProtectionDefaults,
-        ch: &Characterization,
-    ) -> Option<&'static str> {
+    pub const fn violation(settle: &SettleGain, ch: &Characterization) -> Option<&'static str> {
         if settle.q15.len() > SETTLE_WORDS {
             return Some(
                 "Calibration: calibration.i_settle_gain.q15 must hold at most 24 bands, \
@@ -422,9 +417,6 @@ impl CalibBoard {
                 );
             }
             i += 1;
-        }
-        if protection.rail_source_mohm > u16::MAX as u32 {
-            return Some("ProtectionDefaults: rail_source_mohm must fit CALIB's u16 word");
         }
         let rest = ch.terminal_offset_q4 != 0
             || ch.brake_loop_mohm != 0
@@ -444,12 +436,8 @@ impl CalibBoard {
 
     /// Panics with the rule [`Self::violation`] returns. In a `const` this
     /// fails the build.
-    pub const fn assert_valid(
-        settle: &SettleGain,
-        protection: &ProtectionDefaults,
-        ch: &Characterization,
-    ) {
-        if let Some(rule) = Self::violation(settle, protection, ch) {
+    pub const fn assert_valid(settle: &SettleGain, ch: &Characterization) {
+        if let Some(rule) = Self::violation(settle, ch) {
             panic!("{}", rule);
         }
     }
@@ -518,7 +506,7 @@ mod tests {
     };
 
     fn dev(settle: &SettleGain, ch: &Characterization) -> Option<&'static str> {
-        CalibBoard::violation(settle, &TEST_PROTECTION, ch)
+        CalibBoard::violation(settle, ch)
     }
 
     #[test]
@@ -526,7 +514,7 @@ mod tests {
         assert_eq!(dev(&SETTLE, &STAGE_1), None);
         assert_eq!(dev(&SETTLE, &NONE), None);
         assert_eq!(dev(&SettleGain::UNITY, &STAGE_1), None);
-        CalibBoard::assert_valid(&SETTLE, &TEST_PROTECTION, &STAGE_1);
+        CalibBoard::assert_valid(&SETTLE, &STAGE_1);
     }
 
     #[test]
@@ -603,19 +591,6 @@ mod tests {
     }
 
     #[test]
-    fn a_source_resistance_over_the_word_is_refused() {
-        let p = |mohm| ProtectionDefaults {
-            rail_source_mohm: mohm,
-            ..TEST_PROTECTION
-        };
-        assert_eq!(CalibBoard::violation(&SETTLE, &p(65_535), &STAGE_1), None);
-        assert_eq!(
-            CalibBoard::violation(&SETTLE, &p(65_536), &STAGE_1),
-            Some("ProtectionDefaults: rail_source_mohm must fit CALIB's u16 word")
-        );
-    }
-
-    #[test]
     fn a_half_stated_characterization_is_refused() {
         let refused = Some(
             "Characterization: window_scale_q15 0 states no characterization, \
@@ -650,6 +625,6 @@ mod tests {
             shunt_settle_q4: 1,
             ..NONE
         };
-        CalibBoard::assert_valid(&SETTLE, &TEST_PROTECTION, &ch);
+        CalibBoard::assert_valid(&SETTLE, &ch);
     }
 }
