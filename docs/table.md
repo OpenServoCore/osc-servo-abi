@@ -26,9 +26,9 @@ Three blocks hold the registers that a tool needs before it knows anything else 
 
 | Block | Addresses | Holds |
 |---|---|---|
-| [`IdentityCommon`] | `0x000..0x010` | the model number, the firmware version, the capability bits, the hardware revision and the TEL row limits |
-| [`TelemetryCommon`] | `0x010..0x030` | the alarm register, the status flags, the applied clock trim and the bus error counters |
-| [`ConfigCommon`] | `0x150..0x160` | the ID, the rate index and the response deadline |
+| [`identity::IdentityCommon`] | `0x000..0x010` | the model number, the firmware version, the capability bits, the hardware revision and the TEL row limits |
+| [`telemetry::TelemetryCommon`] | `0x010..0x030` | the alarm register, the status flags, the applied clock trim and the bus error counters |
+| [`config::ConfigCommon`] | `0x150..0x160` | the ID, the rate index and the response deadline |
 
 A write to `id` or `baud_rate_idx` applies after its reply. The reserved bytes of a block are room for more common registers, and a bit of `capability_flags` says when one is there.
 

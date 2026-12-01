@@ -4,7 +4,7 @@
 
 The first release. It describes table layout 0.2.
 
-- `table`: `ControlTable` and its seven regions (IDENTITY, TELEMETRY, CONTROL, CONFIG, CALIB, PROFILE, BURST), the generated `addr` and `field` modules, the region bases and sizes, `LAYOUT_MAJOR` and `LAYOUT_MINOR`, the capability and status bits, the CONFIG defaults, the board inputs the protection limits and CALIB are seeded from, and the `seed_*` methods on `ControlTableCell`. `ProtectionDefaults::rail_source_mohm` is a `u16`, the width of its CALIB word. `CalibBoard::from_board` checks its input with `CalibBoard::violation` and panics on a broken rule.
+- `table`: `ControlTable` and its seven regions (IDENTITY, TELEMETRY, CONTROL, CONFIG, CALIB, PROFILE, BURST), one module per region with its blocks, the generated `addr` and `field` modules, the enums `Mode`, `StallResponse` and `NtcSite`, the region bases and sizes, `LAYOUT_MAJOR` and `LAYOUT_MINOR`, the capability and status bits, the CONFIG defaults, the board inputs the protection limits and CALIB are seeded from, and the `seed_*` methods on `ControlTableCell`. `ProtectionDefaults::rail_source_mohm` is a `u16`, the width of its CALIB word. `CalibBoard::from_board` checks its input with `CalibBoard::violation` and panics on a broken rule.
 - `table::hooks`: `ControlTableHookEvents`, the trait the firmware implements to act on a write to `id`, `baud_rate_idx`, `response_deadline_us` or `tel_count`.
 - `baud`: `BaudRate`, the four bus rates, and the rescue rate.
 - `tel`: the TEL burst rate, the longest row, the rows per frame and `RowCheck`.
