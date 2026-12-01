@@ -31,15 +31,17 @@ pub const fn ms_ticks(ms: u32) -> u32 {
 
 const _: () = assert!(crate::TICK_HZ.is_multiple_of(1000));
 
-pub(crate) const fn us_ticks(us: u16) -> u64 {
-    (us as u64 * crate::TICK_HZ as u64 + 500_000) / 1_000_000
+/// Returns `us` microseconds in control ticks at
+/// [`TICK_HZ`](crate::TICK_HZ), rounded.
+pub const fn us_ticks(us: u16) -> u32 {
+    ((us as u64 * crate::TICK_HZ as u64 + 500_000) / 1_000_000) as u32
 }
 
 /// Returns `us` microseconds in control ticks, rounded. It saturates at
 /// 255.
 pub const fn us_ticks_u8(us: u16) -> u8 {
     let ticks = us_ticks(us);
-    if ticks > u8::MAX as u64 {
+    if ticks > u8::MAX as u32 {
         u8::MAX
     } else {
         ticks as u8
@@ -304,6 +306,11 @@ mod tests {
 
     #[test]
     fn trip_window_rounds_to_ticks_and_saturates() {
+        // 12774 us rounds to 255 ticks at 20 kHz, 12775 to 256.
+        assert_eq!(us_ticks(12_774), 255);
+        assert_eq!(us_ticks(12_775), 256);
+        assert_eq!(us_ticks(u16::MAX), 1311);
+        assert_eq!(us_ticks_u8(12_775), u8::MAX);
         assert_eq!(us_ticks_u8(400), 8);
         assert_eq!(us_ticks_u8(0), 0);
         assert_eq!(us_ticks_u8(74), 1);

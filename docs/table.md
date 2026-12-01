@@ -126,4 +126,4 @@ The firmware fills the table at boot with the `seed_*` methods on [`ControlTable
 
 `seed_calib_board` is `unsafe`, because it borrows the table mutably for the length of the call. The others are safe.
 
-The inputs of the seeds are in the board's own units, and the [`board`](crate::board) module holds them. [`ProtectionDefaults`](crate::board::ProtectionDefaults) and [`CalibBoard`](crate::board::CalibBoard) check a board's values with their `violation` methods, and [`ProtectionSeed`](crate::board::ProtectionSeed) converts milliamps and microseconds into counts and ticks through the functions of the [`units`](crate::units) module.
+The seeds take table words as they are stored, in the structs of the [`board`](crate::board) module. A board states its values in milliamps, millivolts and microseconds, and the functions of the [`units`](crate::units) module convert them into the table's counts and ticks.
