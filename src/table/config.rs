@@ -351,7 +351,7 @@ pub struct ProtectionDefaults {
     /// Deg C x100.
     pub cutoff_cc: i16,
     /// The source a stall may sag the rail through, `rail_fold_q8`.
-    pub rail_source_mohm: u32,
+    pub rail_source_mohm: u16,
     /// false = the motor leads are wired reversed.
     pub drive_polarity: bool,
 }
@@ -633,7 +633,7 @@ pub const fn current_counts(ma: u16, shunt_r_mohm: u16, gain_milli: u16, vdd_mv:
 ///
 /// When `vdd_mv` is 0, or both divider legs are 0.
 pub const fn rail_fold_q8(
-    z_mohm: u32,
+    z_mohm: u16,
     shunt_r_mohm: u16,
     gain_milli: u16,
     vdd_mv: u16,
