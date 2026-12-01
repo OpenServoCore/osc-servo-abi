@@ -173,7 +173,8 @@ pub struct ConfigLoopPosition {
     #[ct_field(le = &addr::loop_position::SPEED_CEILING_CPS)]
     pub velocity_limit_cps: u16,
     /// The profile's acceleration in counts per second per medium period,
-    /// Q8.8. The medium period is 0.5 ms.
+    /// Q8.8. The medium period is 0.5 ms, [`MEDIUM_PERIOD_TICKS`](crate::MEDIUM_PERIOD_TICKS)
+    /// control ticks.
     pub accel_limit_q88: u16,
     /// The hold deadband in raw counts of the position sensor. Inside it
     /// the position loop holds and does not chase the sensor's noise. A
