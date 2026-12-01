@@ -9,27 +9,18 @@ pub mod identity;
 pub mod profile;
 pub mod telemetry;
 
-pub use burst::{BurstRegs, BurstWindow};
-pub use calib::{
-    CalibBoard, CalibCharacterization, CalibCurrentSense, CalibGear, CalibKinematics, CalibMotor,
-    CalibNtc, CalibPot, CalibRegs, CalibSense, CalibSenseExt, CalibSupply, CalibThermal,
-    CalibTiming, CalibVoltageSense, Characterization, NtcSite,
-};
-pub use config::{
-    BaudRate, ConfigCommon, ConfigFaultCfg, ConfigFusion, ConfigLimits, ConfigLoopCurrent,
-    ConfigLoopPosition, ConfigLoopVelocity, ConfigPosPhys, ConfigPosSoft, ConfigRegs,
-    ConfigThermal, StallResponse,
-};
-pub use control::{ControlBurst, ControlLifecycle, ControlRegs, Mode};
-pub use identity::{IdentityCommon, IdentityRegs};
-pub use profile::{PROFILE_SLOTS, ProfileRegs, ProfileSlots, SPANS_PER_SLOT};
-pub use telemetry::{
-    TelemetryCommon, TelemetryEstimates, TelemetryHealth, TelemetryRefs, TelemetryRegs,
-    TelemetryState, TelemetryTick,
-};
+pub use calib::NtcSite;
+pub use config::StallResponse;
+pub use control::Mode;
 
-use crate::table::config::{ConfigDefaults, ProtectionSeed};
+use burst::BurstRegs;
+use calib::{CalibBoard, CalibRegs, CalibSense, CalibSenseExt};
+use config::{ConfigCommon, ConfigDefaults, ConfigRegs, ProtectionSeed};
+use control::ControlRegs;
 use control_table::Table;
+use identity::IdentityRegs;
+use profile::ProfileRegs;
+use telemetry::{TelemetryCommon, TelemetryRegs};
 
 /// The size of the IDENTITY region in bytes.
 pub const IDENTITY_REGION_SIZE: u16 = 16;
@@ -574,7 +565,7 @@ mod tests {
             ],
             [0x0D1, 0x0D2, 0x0D4, 0x0D6, 0x0D8, 0x0DC, 0x0E0]
         );
-        assert_eq!(core::mem::size_of::<super::ControlLifecycle>(), 20);
+        assert_eq!(core::mem::size_of::<super::control::ControlLifecycle>(), 20);
         assert_eq!(
             [at("pos_lut_points"), at("pos_lut_state"), at("tel_count")],
             [0x0E6, 0x126, 0x130]

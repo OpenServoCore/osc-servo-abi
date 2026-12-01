@@ -13,7 +13,7 @@ pub const GOAL_LIM_COUNTS: i32 = 1 << 13;
 /// bound of `speed_ceiling_cps`, and through it of `velocity_limit_cps`.
 pub const VEL_CAP_CPS: u16 = 32767;
 
-pub use crate::baud::BaudRate;
+use crate::baud::BaudRate;
 
 /// The response deadline a servo boots with, in microseconds (protocol
 /// sec 6). The chain reclaim and the host's timeout use it. It is a bound
