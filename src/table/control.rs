@@ -2,8 +2,8 @@ use crate::table::config;
 use control_table::{Block, Enum, Section};
 
 /// Control mode. `repr(u8)` so the byte-level commit path round-trips
-/// cleanly; validators MUST gate writes to `Mode::ALLOWED` because constructing a
-/// `Mode` from an unlisted discriminant is UB.
+/// cleanly; the `Enum` derive makes the table refuse any other byte, because
+/// constructing a `Mode` from an unlisted discriminant is UB.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default, Enum)]
 #[repr(u8)]
 pub enum Mode {
@@ -165,7 +165,6 @@ pub const INJECT_ACCEL_MAX_Q88: u16 = 0x7FFF;
 #[ct_section(
     base = crate::table::CONTROL_BASE_ADDR,
     size = crate::table::CONTROL_REGION_SIZE,
-    hooks = crate::table::hooks::ControlTableHookEvents,
 )]
 pub struct ControlRegs {
     pub lifecycle: ControlLifecycle,

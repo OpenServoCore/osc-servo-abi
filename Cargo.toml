@@ -7,7 +7,7 @@ rust-version = "1.92"
 
 [dependencies]
 osc-protocol  = { git = "https://github.com/OpenServoCore/osc-protocol", rev = "a0e598c326737765fc66ac2b13e675e7efb49690" }
-control-table = { git = "https://github.com/OpenServoCore/control-table", rev = "fe1fae10518c6b1668436058f5cdc3446829cef2" }
+control-table = { git = "https://github.com/OpenServoCore/control-table", rev = "d62f15bc3f78c770019a6cef41e1cb10b8bca611" }
 
 [dev-dependencies]
 heapless = "0.9"

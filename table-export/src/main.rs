@@ -47,11 +47,12 @@ fn build_descriptor() -> Descriptor {
     let fields = ControlTable::FIELDS
         .iter()
         .map(|d| {
+            // Format 2 has no element kind: every array is "bytes".
             let (kind, variants) = match d.kind {
-                FieldKind::UInt => ("uint", None),
+                _ if d.count != 1 => ("bytes", None),
+                FieldKind::Uint => ("uint", None),
                 FieldKind::Int => ("int", None),
                 FieldKind::Bool => ("bool", None),
-                FieldKind::Bytes => ("bytes", None),
                 FieldKind::Enum(vs) => (
                     "enum",
                     Some(
@@ -63,6 +64,7 @@ fn build_descriptor() -> Descriptor {
                             .collect(),
                     ),
                 ),
+                other => panic!("descriptor format 2 has no kind for {other:?}"),
             };
             Field {
                 name: d.name,

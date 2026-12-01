@@ -60,7 +60,7 @@ fn declared(field: u16, cfg: &[i32; 4], v: i32) -> bool {
 fn accepted(table: &ControlTableCell, field: u16, bytes: &[u8]) -> bool {
     match table.check_split(field, bytes, &[]) {
         Ok(()) => true,
-        Err(Error::ValidationError(ValidationKind::Compare)) => false,
+        Err(Error::Validation(ValidationKind::Compare)) => false,
         Err(e) => panic!("field {field:#x}: {e:?}"),
     }
 }

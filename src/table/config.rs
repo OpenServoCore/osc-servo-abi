@@ -21,8 +21,8 @@ pub use crate::baud::BaudRate;
 pub const DEFAULT_RESPONSE_DEADLINE_US: u16 = 1000;
 
 /// Stall policy: Fault latches STALL; Yield folds the current limit.
-/// `repr(u8)`; constructing from an unlisted discriminant is UB, so
-/// validators MUST gate writes to `StallResponse::ALLOWED`.
+/// `repr(u8)`; constructing from an unlisted discriminant is UB, so the
+/// `Enum` derive makes the table refuse any other byte.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default, Enum)]
 #[repr(u8)]
 pub enum StallResponse {
@@ -295,7 +295,6 @@ pub const DEFAULT_SENSOR_BAD_COUNT: u8 = 4;
 #[ct_section(
     base = crate::table::CONFIG_BASE_ADDR,
     size = crate::table::CONFIG_REGION_SIZE,
-    hooks = crate::table::hooks::ControlTableHookEvents,
 )]
 pub struct ConfigRegs {
     pub common: ConfigCommon,
@@ -699,7 +698,7 @@ mod tests {
             b[4..].copy_from_slice(&hi.to_le_bytes());
             t.write(addr::pos_soft::POS_MIN_SOFT_COUNTS, &b)
         };
-        let refused = Err(Error::ValidationError(ValidationKind::Compare));
+        let refused = Err(Error::Validation(ValidationKind::Compare));
         assert_eq!(write(0, 0), Ok(()), "off");
         assert_eq!(write(0, 500), refused, "0 is under the low stop");
         assert_eq!(write(500, 0), refused);

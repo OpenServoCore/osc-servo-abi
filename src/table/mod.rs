@@ -2,7 +2,7 @@
 //! contiguous byte ranges; every address in `[0, 1024)` reads back (reserved
 //! and skip bytes read as stored: an overlaid image may carry other bytes
 //! there; SAVE writes the CONFIG and CALIB ones as zero). Writes to
-//! non-writable bytes fail with `AccessError`; addresses past the map end
+//! non-writable bytes fail with `Error::Access`; addresses past the map end
 //! fail with `DataRange`.
 //!
 //!   IDENTITY  0x000..0x010  ( 16 B) - RO, stamped at boot, never saved
@@ -114,7 +114,7 @@ const _: () = assert!(
 
 #[repr(C)]
 #[derive(Table)]
-#[ct_table(size = 1024, hooks = crate::table::hooks::ControlTableHookEvents)]
+#[ct_table(size = 1024)]
 pub struct ControlTable {
     pub identity: IdentityRegs,
     pub telemetry: TelemetryRegs,
@@ -408,7 +408,7 @@ mod tests {
         assert_eq!(model.addr, 0x000);
         assert_eq!(model.width, 2);
         assert!(!model.writable);
-        assert_eq!(model.kind, FieldKind::UInt);
+        assert_eq!(model.kind, FieldKind::Uint);
 
         assert_eq!(
             by("stall_response").kind,
@@ -430,11 +430,12 @@ mod tests {
         assert!(goal.writable);
         assert_eq!((goal.min, goal.max), (None, None));
 
-        // The burst page is a byte blob, not a scalar: a host reads it as
+        // The burst page is an array, not a scalar: a host reads it as
         // 120 LE u16 codes, and no field rule may be inferred from it.
         let samples = by("burst_samples");
         assert_eq!(samples.addr, super::BURST_BASE_ADDR + 2);
-        assert_eq!(samples.kind, FieldKind::Bytes);
+        assert_eq!(samples.kind, FieldKind::Uint);
+        assert_eq!(samples.count, super::burst::PAGE_SAMPLES as u16);
         assert_eq!(samples.width, 2 * super::burst::PAGE_SAMPLES as u16);
         assert!(!samples.writable);
         for name in [
@@ -462,7 +463,7 @@ mod tests {
         // exports and a host can read it off the descriptor.
         let chans = by("burst_chans");
         assert!(chans.writable);
-        assert_eq!(chans.kind, FieldKind::UInt);
+        assert_eq!(chans.kind, FieldKind::Uint);
         assert_eq!(chans.width, 1);
         assert_eq!(
             (chans.min, chans.max),
@@ -621,7 +622,9 @@ mod tests {
         let f = ControlTable::FIELDS;
         let by = |n: &str| f.iter().find(|d| d.name == n).unwrap();
         assert!(!by("pos_lut_state").writable);
-        assert_eq!(by("pos_lut_points").kind, FieldKind::Bytes);
+        let points = by("pos_lut_points");
+        assert_eq!(points.kind, FieldKind::Int);
+        assert_eq!(points.count, crate::pos_lut::PAGE_POINTS as u16);
     }
 
     /// CONFIG: the bus settings, then the settings in the outline's order:
