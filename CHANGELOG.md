@@ -9,7 +9,7 @@ The first release. It describes table layout 0.2.
 - `baud`: `BaudRate`, the four bus rates, and the rescue rate.
 - `tel`: the TEL burst rate, the longest row, the rows per frame and `RowCheck`.
 - `models`: the model-number registry and `MODEL_OSC_SERVO`.
-- `version`: `pack_version` and `unpack_version`.
+- `version`: `pack_version` and `unpack_version`. `pack_version` panics on a part that does not fit its bits, so a `const` version that does not fit fails the build.
 - `adc` and `pos_lut`: the ADC code domain and the position table's grid.
 - `descriptors`: the JSON descriptors of layouts 0.1 and 0.2, and `descriptors::ALL`.
 - The `table-export` tool, which writes the descriptor of the current layout.
