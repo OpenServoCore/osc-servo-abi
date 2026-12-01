@@ -25,13 +25,13 @@ pub mod control;
 pub mod hooks;
 pub mod identity;
 pub mod profile;
+pub mod seed;
 pub mod telemetry;
 
 pub use calib::{GearClass, NtcSite};
 pub use config::StallResponse;
 pub use control::Mode;
 
-use crate::board::{CalibBoard, CalibSense, CalibSenseExt, ConfigDefaults, ProtectionSeed};
 use burst::BurstRegs;
 use calib::CalibRegs;
 use config::{ConfigCommon, ConfigRegs};
@@ -39,6 +39,7 @@ use control::ControlRegs;
 use control_table::Table;
 use identity::IdentityRegs;
 use profile::ProfileRegs;
+use seed::{CalibBoard, CalibSense, CalibSenseExt, ConfigDefaults, ProtectionSeed};
 use telemetry::{TelemetryCommon, TelemetryRegs};
 
 /// The size of the IDENTITY region in bytes.

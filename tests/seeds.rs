@@ -2,8 +2,8 @@
 
 use control_table::RegisterFile;
 use osc_servo_abi::baud::BaudRate;
-use osc_servo_abi::board::{CalibSense, CalibSenseExt, ConfigDefaults, ProtectionSeed};
 use osc_servo_abi::table::config;
+use osc_servo_abi::table::seed::{CalibSense, CalibSenseExt, ConfigDefaults, ProtectionSeed};
 use osc_servo_abi::table::{
     CALIB_BASE_ADDR, CALIB_REGION_SIZE, CONFIG_BASE_ADDR, CONFIG_REGION_SIZE, ControlTableCell,
     StallResponse, TABLE_BYTES, field,

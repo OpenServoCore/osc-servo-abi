@@ -3,7 +3,6 @@
 
 pub mod adc;
 pub mod baud;
-pub mod board;
 pub mod descriptors;
 pub mod device;
 pub mod models;
