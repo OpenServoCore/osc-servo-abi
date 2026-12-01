@@ -27,7 +27,7 @@ pub mod identity;
 pub mod profile;
 pub mod telemetry;
 
-pub use calib::NtcSite;
+pub use calib::{GearClass, NtcSite};
 pub use config::StallResponse;
 pub use control::Mode;
 
