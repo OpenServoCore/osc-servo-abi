@@ -4,11 +4,14 @@
 //! rescue break (protocol sec 8.1). The rescue rate is the lowest of the
 //! four and not a fifth rate.
 
+use control_table::Enum;
+
 /// A bus rate. The discriminant is the value of the `baud_rate_idx`
 /// register and the `baud_idx` of a REBOOT (protocol sec 8.5), so the order
-/// is fixed. The default is the lowest rate.
+/// is fixed. The default is the lowest rate. It is the type of the
+/// `baud_rate_idx` field, so the table refuses any other byte there.
 #[repr(u8)]
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Default, Enum)]
 pub enum BaudRate {
     /// 500 000 baud.
     #[default]
@@ -119,18 +122,49 @@ mod tests {
         assert_eq!(BaudRate::default(), BaudRate::RESCUE);
     }
 
-    /// The `baud_rate_idx` rule admits the indexes that are rates and no
-    /// other.
+    /// `baud_rate_idx` is a `BaudRate` field: the descriptor lists the
+    /// four rates by index, and a host write of any other byte is refused.
     #[test]
-    fn the_register_rule_admits_the_rates_only() {
-        let field = crate::table::ControlTable::FIELDS
+    fn the_register_admits_the_rates_only() {
+        use crate::table::{ControlTable, ControlTableCell, addr, field};
+        use control_table::descriptor::{EnumVariant, FieldKind};
+        use control_table::{Error, RegisterFile, ValidationKind};
+
+        let d = ControlTable::FIELDS
             .iter()
             .find(|d| d.name == "baud_rate_idx")
             .unwrap();
-        let max = field.max.unwrap() as u8;
-        assert_eq!(field.min, None);
-        assert!((0..=max).all(|idx| BaudRate::from_idx(idx).is_some()));
-        assert_eq!(BaudRate::from_idx(max + 1), None);
+        assert_eq!((d.min, d.max), (None, None));
+        let FieldKind::Enum(variants) = d.kind else {
+            panic!("baud_rate_idx is {:?}", d.kind)
+        };
+        let names = ["B500000", "B1000000", "B2000000", "B3000000"];
+        for (idx, (v, name)) in variants.iter().zip(names).enumerate() {
+            assert_eq!(
+                *v,
+                EnumVariant {
+                    name,
+                    value: idx as u8
+                }
+            );
+            assert_eq!(
+                BaudRate::from_idx(v.value).map(BaudRate::as_idx),
+                Some(v.value)
+            );
+        }
+        assert_eq!(variants.len(), 4);
+
+        let t = ControlTableCell::new();
+        let at = addr::config::common::BAUD_RATE_IDX;
+        t.write(at, &[3]).unwrap();
+        assert_eq!(
+            t.get(field::config::common::BAUD_RATE_IDX),
+            BaudRate::B3000000
+        );
+        assert_eq!(
+            t.write(at, &[4]),
+            Err(Error::Validation(ValidationKind::Enum))
+        );
     }
 
     #[test]

@@ -8,7 +8,7 @@ pub trait ControlTableHookEvents {
     /// `id` was written.
     fn on_id_write(&mut self, value: u8);
     /// `baud_rate_idx` was written.
-    fn on_baud_rate_idx_write(&mut self, value: u8);
+    fn on_baud_rate_idx_write(&mut self, value: crate::baud::BaudRate);
     /// `response_deadline_us` was written.
     fn on_response_deadline_us_write(&mut self, value: u16);
     /// `tel_count` was written.

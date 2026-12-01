@@ -123,7 +123,7 @@ fn low_run(name: &str, flags: &[FlagDesc]) -> i32 {
 }
 
 /// The enum fields format 2 writes as "uint".
-const UINT_ENUMS: &[&str] = &["fault_code"];
+const UINT_ENUMS: &[&str] = &["fault_code", "baud_rate_idx"];
 
 /// The last value of `variants` as an inclusive bound. Panics unless the
 /// values run 0, 1, 2 and on, the one case a bound states the enum's rule
@@ -232,18 +232,26 @@ mod tests {
         }
     }
 
-    /// The read-only `fault_code` is a number in format 2, with no bound,
-    /// and the other enum fields list their variants.
+    /// The enum fields of `UINT_ENUMS` are numbers in format 2. The
+    /// writable `baud_rate_idx` has the last rate index as `max`, the
+    /// read-only `fault_code` has no bound, and the other enum fields list
+    /// their variants.
     #[test]
     fn the_enums_kept_as_numbers_are_uints() {
+        use osc_servo_abi::baud::BaudRate;
         let json = serde_json::to_string(&super::build_descriptor()).unwrap();
         let value: Value = serde_json::from_str(&json).unwrap();
         let fields = value["fields"].as_array().unwrap();
         let by = |n: &str| fields.iter().find(|f| f["name"] == n).unwrap();
+        let baud = by("baud_rate_idx");
+        assert_eq!(baud["kind"], "uint");
+        assert_eq!(baud["max"], BaudRate::B3000000.as_idx());
         let code = by("fault_code");
         assert_eq!(code["kind"], "uint");
         assert!(code.get("max").is_none() && code.get("min").is_none());
-        assert!(code.get("variants").is_none());
+        for f in [baud, code] {
+            assert!(f.get("variants").is_none());
+        }
         for name in ["mode", "stall_response"] {
             assert_eq!(by(name)["kind"], "enum", "{name}");
         }

@@ -1,6 +1,7 @@
 //! The hooked fields, each through a host write and `run_hooks`.
 
 use control_table::RegisterFile;
+use osc_servo_abi::baud::BaudRate;
 use osc_servo_abi::table::hooks::ControlTableHookEvents;
 use osc_servo_abi::table::{ControlTableCell, TABLE_BYTES, addr};
 
@@ -8,7 +9,7 @@ use osc_servo_abi::table::{ControlTableCell, TABLE_BYTES, addr};
 #[derive(Debug, Default, PartialEq)]
 struct Seen {
     id: Vec<u8>,
-    baud_rate_idx: Vec<u8>,
+    baud_rate_idx: Vec<BaudRate>,
     response_deadline_us: Vec<u16>,
     tel_count: Vec<u16>,
 }
@@ -18,7 +19,7 @@ impl ControlTableHookEvents for Seen {
         self.id.push(value);
     }
 
-    fn on_baud_rate_idx_write(&mut self, value: u8) {
+    fn on_baud_rate_idx_write(&mut self, value: BaudRate) {
         self.baud_rate_idx.push(value);
     }
 
@@ -54,7 +55,7 @@ fn a_write_to_a_hooked_field_calls_its_hook_with_the_new_value() {
         seen,
         Seen {
             id: vec![7],
-            baud_rate_idx: vec![3],
+            baud_rate_idx: vec![BaudRate::B3000000],
             response_deadline_us: vec![1500],
             tel_count: vec![40],
         }
@@ -82,7 +83,7 @@ fn the_table_has_four_hooked_fields() {
         seen,
         Seen {
             id: vec![0],
-            baud_rate_idx: vec![0],
+            baud_rate_idx: vec![BaudRate::B500000],
             response_deadline_us: vec![0],
             tel_count: vec![0],
         }

@@ -49,7 +49,7 @@ fn seed_config_defaults_stamps_the_board_values_and_the_compiled_defaults() {
     assert_eq!(t.get(f::pos_phys::POS_MIN_PHYS_COUNTS), 120);
     assert_eq!(t.get(f::pos_phys::POS_MAX_PHYS_COUNTS), 3900);
     assert_eq!(t.get(f::common::ID), 7);
-    assert_eq!(t.get(f::common::BAUD_RATE_IDX), 2);
+    assert_eq!(t.get(f::common::BAUD_RATE_IDX), BaudRate::B2000000);
     assert_eq!(t.get(f::common::RESPONSE_DEADLINE_US), 1500);
 
     assert!(t.get(f::limits::DRIVE_POLARITY));
@@ -117,10 +117,7 @@ fn seed_config_defaults_leaves_the_gains_the_cap_and_the_soft_limits_at_zero() {
     ] {
         assert_eq!(t.get(gain), 0);
     }
-    assert_eq!(
-        t.get(f::common::BAUD_RATE_IDX),
-        BaudRate::default().as_idx()
-    );
+    assert_eq!(t.get(f::common::BAUD_RATE_IDX), BaudRate::default());
     assert_eq!(config::DEFAULT_STALL_TIME_TICKS, ms_ticks(500));
 }
 

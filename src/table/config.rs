@@ -39,11 +39,11 @@ pub struct ConfigCommon {
     /// The servo's unicast ID.
     #[ct_field(within = (1u8, 249u8), hook = on_id_write)]
     pub id: u8,
-    /// The index of the bus rate, a [`BaudRate`](crate::baud::BaudRate). A table that was never
-    /// seeded holds 0, the lowest rate. The rate a servo boots with is
-    /// `ConfigDefaults::baud`.
-    #[ct_field(le = 3u8, hook = on_baud_rate_idx_write)]
-    pub baud_rate_idx: u8,
+    /// The bus rate, stored as its index. A write of a byte that is no
+    /// rate's index is refused. A table that was never seeded holds the
+    /// lowest rate. The rate a servo boots with is `ConfigDefaults::baud`.
+    #[ct_field(hook = on_baud_rate_idx_write)]
+    pub baud_rate_idx: crate::baud::BaudRate,
     /// The response deadline in microseconds (protocol sec 6).
     #[ct_field(hook = on_response_deadline_us_write)]
     pub response_deadline_us: u16,
