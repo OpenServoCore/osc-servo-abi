@@ -248,6 +248,29 @@ pub struct CalibNtcSite {
 /// The settle table's words in CALIB.
 pub const SETTLE_WORDS: usize = 24;
 
+/// The drive widths each band of the settle table covers, in timer ticks.
+pub const SETTLE_BAND_TICKS: u32 = 8;
+
+/// Returns the settle gain the table gives a drive window `drive_ticks`
+/// timer ticks wide, Q15.
+///
+/// `start_ticks` and `q15` are the words of `i_settle_start_ticks` and
+/// `i_settle_q15`. Band `k` covers the [`SETTLE_BAND_TICKS`] widths from
+/// `start_ticks + 8 k`, and a window narrower than `start_ticks` takes the
+/// first band. The table ends at its first 0 word, or at the end of `q15`.
+/// A window past the table's last band reads 1.0, which is 32768.
+pub const fn settle_q15_at(start_ticks: u16, q15: &[u16], drive_ticks: u32) -> u16 {
+    let band = drive_ticks.saturating_sub(start_ticks as u32) / SETTLE_BAND_TICKS;
+    let mut i = 0;
+    while i < q15.len() && q15[i] != 0 {
+        if i as u32 == band {
+            return q15[i];
+        }
+        i += 1;
+    }
+    1 << 15
+}
+
 /// The board's NTC: its pull-up, R25 and beta.
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Block)]
@@ -370,7 +393,7 @@ pub struct CalibCharacterization {
     #[ct_field(access = ro)]
     pub i_settle_start_ticks: u16,
     /// The settle gain of each 8-tick band, Q15. The table ends at its
-    /// first 0, and past it the gain is 1.0.
+    /// first 0, and past it the gain is 1.0. [`settle_q15_at`] reads it.
     #[ct_field(access = ro)]
     pub i_settle_q15: [u16; SETTLE_WORDS],
     /// The drive window's V_on / i over the 100% window's, Q15. 0 says the
@@ -446,7 +469,43 @@ pub struct CalibRegs {
 
 #[cfg(test)]
 mod tests {
-    use super::GearClass;
+    use super::{GearClass, SETTLE_WORDS, settle_q15_at};
+
+    /// A settle table of 21 bands from 40 ticks, as CALIB holds it: 0 past
+    /// the last band.
+    const SETTLE: [u16; SETTLE_WORDS] = [
+        37138, 35303, 34342, 33918, 33643, 33470, 33374, 33259, 33213, 33156, 33103, 33052, 33020,
+        32982, 32938, 32900, 32868, 32841, 32824, 32806, 32785, 0, 0, 0,
+    ];
+
+    #[test]
+    fn the_settle_table_reads_by_8_tick_bands_and_at_unity_past_its_end() {
+        let at = |ticks| settle_q15_at(40, &SETTLE, ticks);
+        assert_eq!(at(0), 37138, "under the start: the first band");
+        assert_eq!(at(39), 37138);
+        assert_eq!(at(40), 37138);
+        assert_eq!(at(47), 37138);
+        assert_eq!(at(48), 35303);
+        assert_eq!(at(40 + 8 * 20), 32785, "the last band");
+        assert_eq!(at(40 + 8 * 21 - 1), 32785);
+        assert_eq!(at(40 + 8 * 21), 1 << 15, "past the table");
+        assert_eq!(at(u32::MAX), 1 << 15);
+    }
+
+    #[test]
+    fn the_settle_table_ends_at_its_first_zero_or_at_its_last_word() {
+        let gap = [37138, 0, 34342];
+        assert_eq!(settle_q15_at(40, &gap, 40), 37138);
+        assert_eq!(settle_q15_at(40, &gap, 48), 1 << 15);
+        assert_eq!(settle_q15_at(40, &gap, 56), 1 << 15, "a word past a 0");
+        assert_eq!(settle_q15_at(40, &[0; SETTLE_WORDS], 0), 1 << 15);
+        assert_eq!(settle_q15_at(40, &[], 40), 1 << 15);
+        let full = [32769; SETTLE_WORDS];
+        assert_eq!(settle_q15_at(0, &full, 8 * 23 + 7), 32769);
+        assert_eq!(settle_q15_at(0, &full, 8 * 24), 1 << 15);
+        assert_eq!(settle_q15_at(u16::MAX, &full, u32::MAX), 1 << 15);
+        assert_eq!(settle_q15_at(u16::MAX, &full, 0), 32769);
+    }
 
     /// The code is what calibration stores, so each class keeps its number
     /// and every other byte reads unknown.
