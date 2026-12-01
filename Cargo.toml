@@ -1,9 +1,14 @@
 [package]
-name    = "osc-servo-abi"
-version = "0.1.0"
-edition = "2024"
-license = "MIT OR Apache-2.0"
+name         = "osc-servo-abi"
+version      = "0.1.0"
+edition      = "2024"
 rust-version = "1.92"
+license      = "MIT OR Apache-2.0"
+description  = "The control table, bus rates and identity values of the OpenServoCore servo, shared by its firmware and its host tools."
+repository   = "https://github.com/OpenServoCore/osc-servo-abi"
+readme       = "README.md"
+keywords     = ["servo", "register-map", "embedded", "no-std", "robotics"]
+categories   = ["embedded", "no-std", "hardware-support"]
 
 [dependencies]
 osc-protocol  = { git = "https://github.com/OpenServoCore/osc-protocol", branch = "main" }
