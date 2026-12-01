@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  stable:
+    name: stable
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust (stable + clippy + rustfmt)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo fmt --check
+        run: cargo fmt --all -- --check
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: cargo build
+        run: cargo build --workspace
+      - name: cargo test
+        run: cargo test --workspace
+      - name: cargo test --release
+        run: cargo test --workspace --release
+      - name: cargo doc
+        run: cargo doc --workspace --no-deps
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  # The checked-in descriptors must be what the exporter writes from the
+  # table, and a table change must carry its layout bump.
+  descriptors:
+    name: descriptors
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: regenerate and compare
+        run: |
+          cargo run -p table-export -- descriptors
+          git diff --exit-code -- descriptors
+          test -z "$(git status --porcelain descriptors)"
+      - name: layout bump
+        run: bash .github/check-descriptor-version.sh
+
+  msrv:
+    name: rust 1.92 (rust-version)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust 1.92
+        uses: dtolnay/rust-toolchain@1.92
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo check
+        run: cargo check -p osc-servo-abi
+      - name: cargo test
+        run: cargo test -p osc-servo-abi
+
+  bare-metal:
+    name: bare-metal targets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust (stable + targets)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: riscv32imc-unknown-none-elf, thumbv6m-none-eabi
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo build (riscv32imc)
+        run: cargo build -p osc-servo-abi --release --target riscv32imc-unknown-none-elf
+      - name: cargo build (thumbv6m)
+        run: cargo build -p osc-servo-abi --release --target thumbv6m-none-eabi
+
+  # `seed_calib_board` writes through a raw pointer into the shared table,
+  # and the tests borrow the table through `as_ptr`. The test that walks
+  # every bound of the i32 range rules is skipped: it runs far too long
+  # under Miri and holds no unsafe code of its own.
+  miri:
+    name: miri
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust (nightly + miri)
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: miri
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo miri test
+        run: cargo +nightly miri test -p osc-servo-abi -- --skip i32_withins_match_their_pairs_across_every_bound
