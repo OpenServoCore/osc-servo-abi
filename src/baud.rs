@@ -97,6 +97,42 @@ mod tests {
         FrameBytes::from(b)
     }
 
+    /// The index is what a servo stores and a REBOOT carries, so each
+    /// rate keeps its number.
+    #[test]
+    fn each_rate_keeps_its_index() {
+        let rates = [
+            (0, BaudRate::B500000, 500_000),
+            (1, BaudRate::B1000000, 1_000_000),
+            (2, BaudRate::B2000000, 2_000_000),
+            (3, BaudRate::B3000000, 3_000_000),
+        ];
+        for (idx, rate, hz) in rates {
+            assert_eq!(rate.as_idx(), idx);
+            assert_eq!(BaudRate::from_idx(idx), Some(rate));
+            assert_eq!(BaudRate::try_from(idx), Ok(rate));
+            assert_eq!(u8::from(rate), idx);
+            assert_eq!(rate.as_hz(), hz);
+        }
+        assert_eq!(BaudRate::from_idx(4), None);
+        assert_eq!(BaudRate::try_from(4), Err(()));
+        assert_eq!(BaudRate::default(), BaudRate::RESCUE);
+    }
+
+    /// The `baud_rate_idx` rule admits the indexes that are rates and no
+    /// other.
+    #[test]
+    fn the_register_rule_admits_the_rates_only() {
+        let field = crate::table::ControlTable::FIELDS
+            .iter()
+            .find(|d| d.name == "baud_rate_idx")
+            .unwrap();
+        let max = field.max.unwrap() as u8;
+        assert_eq!(field.min, None);
+        assert!((0..=max).all(|idx| BaudRate::from_idx(idx).is_some()));
+        assert_eq!(BaudRate::from_idx(max + 1), None);
+    }
+
     #[test]
     fn baud_from_hz_takes_catalog_rates_only() {
         for idx in 0..4 {

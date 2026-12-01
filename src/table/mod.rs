@@ -607,6 +607,17 @@ mod tests {
             [0x0E6, 0x126, 0x130]
         );
         assert_eq!(at("bench_inject_half_periods"), 0x13C);
+        // The five TEL registers are one 10 B write, the count last.
+        assert_eq!(
+            [
+                at("tel_chunk0_addr"),
+                at("tel_chunk0_len"),
+                at("tel_chunk1_addr"),
+                at("tel_chunk1_len"),
+                at("tel_count"),
+            ],
+            [0x128, 0x12A, 0x12C, 0x12E, 0x130]
+        );
         assert_eq!(
             core::mem::size_of::<super::ControlRegs>(),
             super::CONTROL_REGION_SIZE as usize

@@ -717,6 +717,26 @@ mod tests {
     }
 
     #[test]
+    fn soft_limits_of_0_0_stand_for_the_physical_stops() {
+        let phys = ConfigPosPhys {
+            pos_min_phys_counts: 100,
+            pos_max_phys_counts: 3000,
+        };
+        let soft = |lo, hi| ConfigPosSoft {
+            pos_min_soft_counts: lo,
+            pos_max_soft_counts: hi,
+        };
+        let limits = |s: ConfigPosSoft| {
+            let s = s.or_stops(&phys);
+            (s.pos_min_soft_counts, s.pos_max_soft_counts)
+        };
+        assert_eq!(limits(soft(0, 0)), (100, 3000));
+        assert_eq!(limits(soft(200, 2800)), (200, 2800));
+        assert_eq!(limits(soft(0, 500)), (0, 500), "one side at 0 is a limit");
+        assert_eq!(limits(soft(-50, 0)), (-50, 0));
+    }
+
+    #[test]
     fn current_counts_scales_with_the_shunt_and_saturates() {
         assert_eq!(current_counts(500, 60, 14_884, 3300), 554);
         assert_eq!(current_counts(0, 60, 14_884, 3300), 0);
