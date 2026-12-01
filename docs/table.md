@@ -85,6 +85,8 @@ The suffix of a field name gives its unit:
 | `_q4`, `_q8`, `_q12`, `_q15`, `_q16`, `_q24` | Fixed point with that many fraction bits. 1.0 is 32768 in `_q15`. |
 | `_q88`, `_q412`, `_q610`, `_q313`, `_q016` | Fixed point by integer and fraction bits: Q8.8, Q4.12, Q6.10, Q3.13 and Q0.16. |
 
+A field stated per medium period is stated per [`MEDIUM_PERIOD_TICKS`](crate::MEDIUM_PERIOD_TICKS) control ticks, 0.5 ms at the servo's tick rate.
+
 # Reading and writing
 
 The methods come from the control-table crate. The firmware uses `get` and `set` with a field token. A host write goes through `write` with an address, and is checked against the access and the rules of every field it covers.
