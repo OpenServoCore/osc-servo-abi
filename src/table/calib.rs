@@ -364,15 +364,19 @@ pub struct CalibBoard {
 }
 
 impl CalibBoard {
-    /// Makes the block from the board's values. It keeps the first
-    /// [`SETTLE_WORDS`] settle bands, so the caller checks the values with
-    /// [`Self::violation`] first.
+    /// Makes the block from the board's values.
+    ///
+    /// # Panics
+    ///
+    /// With the rule [`Self::violation`] returns. In a `const` this fails
+    /// the build.
     pub const fn from_board(
         bridge_min_ticks: u16,
         settle: &SettleGain,
         protection: &ProtectionDefaults,
         ch: &Characterization,
     ) -> Self {
+        Self::assert_valid(settle, ch);
         let mut i_settle_q15 = [0u16; SETTLE_WORDS];
         let mut i = 0;
         while i < settle.q15.len() && i < SETTLE_WORDS {
@@ -542,6 +546,16 @@ mod tests {
             ],
             [32975, 38, 301, 31, 704, 632, 224, 1152]
         );
+    }
+
+    #[test]
+    #[should_panic(expected = "must hold no 0")]
+    fn the_block_refuses_values_that_break_a_rule() {
+        let zero = SettleGain {
+            start_ticks: 40,
+            q15: &[37138, 0],
+        };
+        CalibBoard::from_board(27, &zero, &TEST_PROTECTION, &STAGE_1);
     }
 
     #[test]
