@@ -1,20 +1,22 @@
-//! The servo's TEL limits (protocol sec 5.6): the one burst rate, the
-//! longest row, the rows per frame, and the row check a burst arms with.
-//! `Chunks` and `CHUNKS_MAX` are the protocol's.
+//! The osc-servo's limits on a TEL burst (protocol sec 4.4): the one rate
+//! a burst streams at, the longest row, the rows per frame and the check a
+//! row has to pass. `Chunks` and `CHUNKS_MAX` are in `osc_protocol::tel`.
 
 use crate::baud::BaudRate;
 use crate::table::TABLE_BYTES;
 use osc_protocol::tel::{Chunk, Chunks};
 
-/// The one rate a burst streams at: a frame of 16 rows of
-/// [`ROW_BYTES_MAX`] clears the wire inside its batch's ticks.
+/// The one rate a burst streams at. Under it a frame of 16 rows of
+/// [`ROW_BYTES_MAX`] bytes does not leave the wire before the next 16 rows
+/// are ready.
 pub const BAUD: BaudRate = BaudRate::B3000000;
 
 /// The longest row: the chunks' total, bytes.
 pub const ROW_BYTES_MAX: usize = 12;
 
-/// The servo's batch: rows per frame, the burst's last frame fewer. Hosts
-/// take the count from `LEN`, never from this.
+/// The rows the servo puts in a frame. The last frame of a burst can hold
+/// fewer. A host takes the number of rows from the frame's length and never
+/// from this.
 pub const STREAM_SAMPLES_MAX: usize = 16;
 
 /// Even ends, inside the table, at most a row.
@@ -27,7 +29,9 @@ const fn fits(c: &Chunk) -> bool {
 /// The servo's check on a TEL row.
 pub trait RowCheck {
     /// A row a burst arms with: each chunk even and inside the table, the
-    /// first one nonempty, the row at most [`ROW_BYTES_MAX`].
+    /// first one nonempty, the row at most [`ROW_BYTES_MAX`]. An empty
+    /// second chunk is checked too, so its address is even and inside the
+    /// table.
     fn valid(&self) -> bool;
 }
 

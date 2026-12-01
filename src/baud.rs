@@ -1,12 +1,12 @@
-//! The rates this servo offers (protocol sec 2): the `baud_rate_idx`
-//! register picks one of 0.5 M, 1 M, 2 M and 3 M. No crawl-speed fallback
-//! exists: recovery is the rescue break's job (protocol sec 9.1). The
-//! rescue rate is the floor of the set, not a fifth rate: a bus that cannot
-//! carry the lowest operational rate cannot run any configuration either.
+//! The bus rates the osc-servo offers (protocol sec 2). The `baud_rate_idx`
+//! register picks one of 0.5 M, 1 M, 2 M and 3 M. There is no slow rate to
+//! fall back on, because a servo at an unknown rate is recovered with the
+//! rescue break (protocol sec 8.1). The rescue rate is the lowest of the
+//! four and not a fifth rate.
 
-/// Operational baud: four rates. `Default` is the lowest one, and a device
-/// picks its own power-on rate. The discriminant IS the `baud_rate_idx`
-/// config register value - wire ABI, do not reorder.
+/// A bus rate. The discriminant is the value of the `baud_rate_idx`
+/// register and the `baud_idx` of a REBOOT (protocol sec 8.5), so the order
+/// is fixed. The default is the lowest rate.
 #[repr(u8)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
 pub enum BaudRate {
@@ -22,8 +22,8 @@ pub enum BaudRate {
 }
 
 impl BaudRate {
-    /// The rescue rate: the option floor, entered only via rescue
-    /// break - volatile, config register untouched.
+    /// The rescue rate. A servo enters it only through the rescue break,
+    /// and the register keeps its value.
     pub const RESCUE: Self = Self::B500000;
 
     /// The rate index, the `baud_rate_idx` register value.
@@ -41,7 +41,7 @@ impl BaudRate {
         }
     }
 
-    /// `None` unless `hz` is a catalog rate exactly.
+    /// Returns the rate of exactly `hz` baud, or `None`.
     pub const fn from_hz(hz: u32) -> Option<Self> {
         match hz {
             500_000 => Some(BaudRate::B500000),
@@ -52,7 +52,7 @@ impl BaudRate {
         }
     }
 
-    /// `None` unless `idx` is `0..=3`.
+    /// Returns the rate with the index `idx`, or `None` past 3.
     pub const fn from_idx(idx: u8) -> Option<Self> {
         match idx {
             0 => Some(BaudRate::B500000),
@@ -66,7 +66,7 @@ impl BaudRate {
 
 const _: () = assert!(BaudRate::RESCUE.as_hz() == osc_protocol::wire::RESCUE_BAUD_HZ);
 
-/// For `osc_protocol::frame::RebootReq<BaudRate>`'s parse.
+/// Lets `osc_protocol::frame::RebootReq<BaudRate>` parse a rate index.
 impl TryFrom<u8> for BaudRate {
     type Error = ();
 
@@ -77,7 +77,7 @@ impl TryFrom<u8> for BaudRate {
     }
 }
 
-/// For `osc_protocol::build::mgmt_reboot` with a `RebootReq<BaudRate>`.
+/// Lets `osc_protocol::build::mgmt_reboot` take a `RebootReq<BaudRate>`.
 impl From<BaudRate> for u8 {
     #[inline]
     fn from(rate: BaudRate) -> u8 {

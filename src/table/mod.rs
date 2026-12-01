@@ -31,44 +31,57 @@ pub use telemetry::{
 use crate::table::config::{ConfigDefaults, ProtectionSeed};
 use control_table::Table;
 
+/// The size of the IDENTITY region in bytes.
 pub const IDENTITY_REGION_SIZE: u16 = 16;
+/// The size of the TELEMETRY region in bytes.
 pub const TELEMETRY_REGION_SIZE: u16 = 192;
+/// The size of the CONTROL region in bytes.
 pub const CONTROL_REGION_SIZE: u16 = 128;
+/// The size of the CONFIG region in bytes.
 pub const CONFIG_REGION_SIZE: u16 = 112;
+/// The size of the CALIB region in bytes.
 pub const CALIB_REGION_SIZE: u16 = 256;
+/// The size of the PROFILE region in bytes.
 pub const PROFILE_REGION_SIZE: u16 = 64;
+/// The size of the BURST region in bytes.
 pub const BURST_REGION_SIZE: u16 = 256;
 
+/// The first address of the IDENTITY region.
 pub const IDENTITY_BASE_ADDR: u16 = 0x000;
+/// The first address of the TELEMETRY region.
 pub const TELEMETRY_BASE_ADDR: u16 = 0x010;
+/// The first address of the CONTROL region.
 pub const CONTROL_BASE_ADDR: u16 = 0x0D0;
+/// The first address of the CONFIG region.
 pub const CONFIG_BASE_ADDR: u16 = 0x150;
+/// The first address of the CALIB region.
 pub const CALIB_BASE_ADDR: u16 = 0x1C0;
+/// The first address of the PROFILE region.
 pub const PROFILE_BASE_ADDR: u16 = 0x2C0;
+/// The first address of the BURST region.
 pub const BURST_BASE_ADDR: u16 = 0x300;
 
-/// The layout this crate describes (protocol sec 5.4, Versioning): while
-/// the major is 0 every block sits where this minor puts it, so a host
-/// takes a servo of this minor only (the identity block alone is at the
-/// same place on every version).
+/// The major of the layout this crate describes. See "Layout versions" in
+/// the [module docs](self).
 pub const LAYOUT_MAJOR: u8 = 0;
-/// See [`LAYOUT_MAJOR`].
+/// The minor of the layout this crate describes.
 pub const LAYOUT_MINOR: u8 = 2;
 
-/// The table's bytes: an address, a chunk or a span lies in
-/// `[0, TABLE_BYTES)`.
+/// The size of the table in bytes. Every address, chunk and span is under
+/// it.
 pub const TABLE_BYTES: u16 = 1024;
 
-/// Exclusive end of TELEMETRY-COMMON (protocol sec 5.4); model-specific
-/// telemetry follows.
+/// The exclusive end of the TELEMETRY common block. The servo's own
+/// telemetry follows it.
 pub const TELEMETRY_COMMON_END: u16 = TELEMETRY_BASE_ADDR + size_of::<TelemetryCommon>() as u16;
-/// Exclusive end of CONFIG-COMMON (protocol sec 5.4); model-specific config
-/// follows.
+/// The exclusive end of the CONFIG common block. The servo's own
+/// configuration follows it.
 pub const CONFIG_COMMON_END: u16 = CONFIG_BASE_ADDR + size_of::<ConfigCommon>() as u16;
 
-/// The saved run: CONFIG, CALIB and PROFILE, adjacent in that order.
+/// The start of the run a SAVE keeps: CONFIG, CALIB and PROFILE, in that
+/// order.
 pub const SAVED_START: u16 = CONFIG_BASE_ADDR;
-/// Exclusive end of the saved run.
+/// The exclusive end of the run a SAVE keeps.
 pub const SAVED_END: u16 = PROFILE_BASE_ADDR + PROFILE_REGION_SIZE;
 
 const _: () = assert!(
@@ -77,6 +90,9 @@ const _: () = assert!(
     "the saved regions are adjacent: CONFIG, CALIB, PROFILE"
 );
 
+/// The control table as a plain struct, region by region. The derive
+/// generates [`ControlTableCell`], the shared cell, and the `addr` and
+/// `field` modules beside it.
 #[repr(C)]
 #[derive(Table)]
 #[ct_table(size = 1024)]
@@ -91,9 +107,11 @@ pub struct ControlTable {
 }
 
 impl ControlTableCell {
-    /// The soft limits stay 0 / 0, off. `protection` is the board's
-    /// `config::ProtectionDefaults` through its chains. Caller must be sole
-    /// writer (install-time, pre-IRQ).
+    /// Writes what CONFIG holds when no saved image is loaded: the board's
+    /// `defaults` and `protection`, and the `DEFAULT_*` values of
+    /// [`config`]. It leaves the soft limits, the loop gains, the current
+    /// cap and the speed ceiling at 0. See "Seeding the table at boot" in
+    /// the [module docs](self).
     pub fn seed_config_defaults(&self, defaults: &ConfigDefaults, protection: &ProtectionSeed) {
         use field::config as f;
         self.set(
@@ -110,11 +128,10 @@ impl ControlTableCell {
             f::common::RESPONSE_DEADLINE_US,
             defaults.response_deadline_us,
         );
-        // Core-owned safe defaults; gains stay at their zero seed so
-        // every loop boots inert. Enum defaults are discriminant 0. The
-        // current cap and the speed ceiling stay 0, unset: no compiled
-        // value is right for an unknown motor, so every closed mode is
-        // refused until calibration writes them.
+        // The gains stay 0, so every loop boots inert. The current cap and
+        // the speed ceiling stay 0, unset: no compiled value is right for
+        // an unknown motor, so every closed-loop mode is refused until
+        // calibration writes them.
         self.set(f::loop_current::DUTY_MAX_Q15, config::DEFAULT_DUTY_MAX_Q15);
         self.set(
             f::loop_position::ACCEL_LIMIT_Q88,
@@ -163,10 +180,9 @@ impl ControlTableCell {
         self.set(f::fault_cfg::RAIL_FOLD_Q8, p.rail_fold_q8);
     }
 
-    /// Stamp the RO sense primitives the host converts raw counts with
-    /// (protocol sec 5.5), each into its CALIB block - board facts, not
-    /// host-writable state. Caller must be sole writer (install-time,
-    /// pre-IRQ).
+    /// Writes the board's sense-chain values, each into its CALIB block.
+    /// A host converts raw counts with them and cannot write them. See
+    /// "Seeding the table at boot" in the [module docs](self).
     pub fn seed_calib_sense(&self, sense: &CalibSense, ext: &CalibSenseExt, pwm_period_ticks: u16) {
         use field::calib as f;
         self.set(f::ntc::NTC_PULLUP_OHM, ext.ntc_pullup_ohm);
@@ -204,13 +220,15 @@ impl ControlTableCell {
         self.set(f::timing::V_WINDOW_MIN_TICKS, sense.v_window_min_ticks);
     }
 
-    /// Stamp the RO board facts (protocol sec 5.5), each into its CALIB
-    /// block, after the calib overlay.
+    /// Writes the board facts of `board` and the NTC's site, each into its
+    /// CALIB block. See "Seeding the table at boot" in the
+    /// [module docs](self).
     ///
     /// # Safety
     ///
-    /// It forms a `&mut` into the shared table: call it only before
-    /// interrupts are on, while no other context can touch the table.
+    /// It makes a `&mut` into the shared table. The caller calls it only
+    /// while no other context can touch the table, for example before
+    /// interrupts are on.
     #[inline(never)]
     pub unsafe fn seed_calib_board(&self, board: &CalibBoard, ntc_site: NtcSite) {
         // SAFETY: the caller's contract: nothing else touches the table
@@ -223,10 +241,10 @@ impl ControlTableCell {
         c.timing.bridge_min_ticks = board.bridge_min_ticks;
         let dst = core::ptr::from_mut(&mut c.characterization).cast::<u16>();
         let src = core::ptr::from_ref(&board.characterization).cast::<u16>();
-        // The opaque count keeps the copy a loop (unrolled, it is a
-        // load and a store per word); the volatile store keeps it from
-        // becoming the memcpy a struct assignment lowers to, which the
-        // no-mem gate refuses outside bringup.
+        // The firmware allows no `memcpy` call here, and a struct
+        // assignment compiles to one. The opaque count keeps the copy a
+        // loop, and the volatile store keeps the loop from becoming a
+        // `memcpy`.
         let words = core::hint::black_box(core::mem::size_of::<CalibCharacterization>() / 2);
         for i in 0..words {
             // SAFETY: CalibCharacterization is repr(C) halfwords; `i` is
@@ -235,23 +253,22 @@ impl ControlTableCell {
         }
     }
 
-    /// Stamp the boot-measured zero-current output of the sense chain, in raw
-    /// ADC counts: the seed the kernel's bias tracker starts from.
-    /// Caller must be sole writer (install-time, pre-IRQ).
+    /// Writes the output of the current sense at zero current as measured
+    /// at boot, in raw ADC counts. The firmware's bias tracking starts
+    /// from it.
     pub fn seed_current_bias(&self, counts: u16) {
         self.set(field::telemetry::refs::CURRENT_BIAS_COUNTS, counts);
     }
 
-    /// Stamp the boot-measured motor-terminal divider bias (both terminals
-    /// high-impedance, driver disabled), in raw ADC counts.
-    /// Caller must be sole writer (install-time, pre-IRQ).
+    /// Writes the motor-terminal divider bias as measured at boot, in raw
+    /// ADC counts. Both terminals are high-impedance and the driver is off
+    /// for the measurement.
     pub fn seed_vmotor_bias(&self, counts: u16) {
         self.set(field::telemetry::refs::VMOTOR_BIAS_COUNTS, counts);
     }
 
-    /// Stamp the boot reading of the chip's 1.2 V reference, in raw ADC
-    /// counts; 0 = no reading.
-    /// Caller must be sole writer (install-time, pre-IRQ).
+    /// Writes the reading of the chip's 1.2 V reference taken at boot, in
+    /// raw ADC counts. 0 is no reading.
     pub fn seed_vref(&self, counts: u16) {
         self.set(field::telemetry::refs::VREF_RAW, counts);
     }
@@ -437,7 +454,7 @@ mod tests {
             .addr
     }
 
-    /// The first field of each group in `region`, in the outline's order,
+    /// The first field of each group in a region, in address order,
     /// and nothing of the region in front of the first.
     fn groups(base: u16, size: u16, starts: &[(&str, u16)]) {
         assert!(starts[0].1 >= base);
@@ -539,10 +556,10 @@ mod tests {
             - core::mem::offset_of!(ControlTable, telemetry.tick) as u16
     }
 
-    /// CONTROL: the drive commands (the kernel's 20 B copy), the position
+    /// CONTROL: the drive commands (20 B), the position
     /// table window, the TEL arm, the burst arm, the bench block.
     #[test]
-    fn control_reads_in_the_outlines_order() {
+    fn control_groups_sit_at_their_addresses() {
         groups(
             super::CONTROL_BASE_ADDR,
             super::CONTROL_REGION_SIZE,
@@ -595,11 +612,11 @@ mod tests {
         assert_eq!(points.count, crate::pos_lut::PAGE_POINTS as u16);
     }
 
-    /// CONFIG: the bus settings, then the settings in the outline's order:
+    /// CONFIG: the bus settings, then the settings in this order:
     /// travel, drive, protection, motion, tuning. The soft pair sits on a
     /// multiple of 8 (`off_pair`).
     #[test]
-    fn config_reads_in_the_outlines_order() {
+    fn config_groups_sit_at_their_addresses() {
         groups(
             super::CONFIG_BASE_ADDR,
             super::CONFIG_REGION_SIZE,
@@ -639,10 +656,10 @@ mod tests {
     }
 
     /// CALIB: the motor, the thermal model, the position sensor, the gear,
-    /// the ADC, then the read-only board facts by subject. The kernel's
-    /// span ends on a word at the thermal model's end.
+    /// the ADC, then the read-only board facts by subject. The fields the
+    /// firmware reads end on a 4-byte boundary at the thermal model's end.
     #[test]
-    fn calib_reads_in_the_outlines_order() {
+    fn calib_groups_sit_at_their_addresses() {
         use super::calib::{CalibCharacterization, SETTLE_WORDS};
         groups(
             super::CALIB_BASE_ADDR,
@@ -714,16 +731,16 @@ mod tests {
         assert_eq!(burst::BURST_LEN, burst::PAGES * burst::PAGE_SAMPLES);
     }
 
-    /// Inside every region, outside the protocol blocks' reserved bytes,
+    /// Inside every region, outside the common blocks' reserved bytes,
     /// the ADC's scan landing and the tails, no gap between two fields is
     /// wider than alignment needs: 1 B, or the 2 B that put an i32 on 4.
     #[test]
     fn no_hole_is_wider_than_alignment_needs() {
         use super::*;
         let f = ControlTable::FIELDS;
-        // (gap start, width): the protocol blocks' reserved bytes, the
-        // ADC's landing ahead of `pos`, the room the kernel's 20 B drive
-        // copy holds and the pad that ends its span on a word.
+        // (gap start, width): the common blocks' reserved bytes, the ADC's
+        // landing ahead of `pos`, the room in the 20 B of drive commands
+        // and the pad at the thermal model's end.
         let allowed: [(u16, u16); 7] = [
             (0x009, 1),
             (0x00C, 4),

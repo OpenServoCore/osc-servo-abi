@@ -47,7 +47,7 @@ The suffix of a field name gives its unit:
 | Suffix | Unit |
 |---|---|
 | `_counts`, `_raw` | ADC counts. In a doc comment, "ccounts" are counts of the current sense and "vcounts" are counts of a voltage tap. |
-| `_ticks` | Control ticks at CALIB `tick_hz` for a time the control loop counts, and PWM timer ticks for a pulse width. The field's doc says which. |
+| `_ticks` | Control ticks at CALIB `tick_hz` for a time the control loop counts, and PWM timer ticks for a pulse width. The doc of the field or of its block says which. |
 | `_cps` | Position counts per second. |
 | `_cc` | Hundredths of a degree Celsius. |
 | `_cdeg` | Hundredths of a degree of angle. |

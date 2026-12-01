@@ -1,73 +1,77 @@
+//! The CONTROL region: the drive commands, the position table window, and
+//! the registers that arm a TEL burst and a shunt capture.
+
 use crate::table::config;
 use control_table::{Block, Enum, Section};
 
-/// Control mode. `repr(u8)` so the byte-level commit path round-trips
-/// cleanly; the `Enum` derive makes the table refuse any other byte, because
-/// constructing a `Mode` from an unlisted discriminant is UB.
+/// The control mode. The table refuses any other byte.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default, Enum)]
 #[repr(u8)]
 pub enum Mode {
+    /// Drives `goal_duty`.
     #[default]
     OpenLoop = 0,
+    /// Holds `goal_current`.
     Current = 1,
+    /// Holds `goal_velocity`.
     Velocity = 2,
+    /// Moves to `goal_position`.
     Position = 3,
 }
 
-/// A committed write that changes `mode` first puts every goal at rest
-/// (`Shared::goals_at_rest_before`, protocol sec 5.7).
+/// The drive commands. A committed write that changes `mode` first puts
+/// every goal at rest, so a host writes the mode first and the goals after
+/// it.
 #[repr(C)]
 #[derive(Copy, Clone, Default, Block)]
 #[ct_block(hooks = crate::table::hooks::ControlTableHookEvents)]
 pub struct ControlLifecycle {
     pub torque_enable: bool,
     pub mode: Mode,
-    /// Let the motor stall on purpose: drops the stall trip and the endstop
-    /// band, and NOTHING else - the peak, rail and goal
-    /// ceilings still compose. Identification pushes into a hard stop to measure R and
-    /// L, which is precisely what those two guards exist to prevent, and no
-    /// soft-limit value can express it because a stop can sit AT the position
-    /// rail. A write of true with torque on grants a lease of about a second
-    /// (`kernel::phases::limits::PERMIT_LEASE_TICKS`) and a rewrite renews it; torque off or
-    /// a write of false revokes it. The byte reads back the last request, not
-    /// the grant: a tool that dies mid-run cannot leave a servo unguarded for
-    /// longer than the lease.
+    /// Lets the motor stall on purpose. It drops the stall trip and the
+    /// endstop band and nothing else, so the peak, rail and goal ceilings
+    /// still apply. Identification needs it to push into a hard stop. A
+    /// write of true with torque on grants a lease of about a second, and
+    /// a rewrite renews it. Torque off or a write of false ends it. The
+    /// byte reads back the last request and not the grant, so a tool that
+    /// dies cannot leave a servo unguarded for longer than the lease.
     pub stall_permit: bool,
     #[ct_field(skip)]
     pub _rsvd_align: u8,
     #[ct_field(le = &config::addr::loop_current::DUTY_MAX_Q15, abs)]
     pub goal_duty: i16,
-    /// Current-mode reference; magnitude cap in Velocity and Position.
-    /// Zero requests no cap in those modes. OpenLoop uses goal_duty. A mode
-    /// change resets it to 0, so a capped move writes it after the mode.
+    /// The current reference in Current mode, and a cap on the current's
+    /// size in Velocity and Position, where 0 is no cap. A mode change
+    /// sets it to 0, so a capped move writes it after the mode.
     #[ct_field(le = &config::addr::limits::CURRENT_LIMIT_COUNTS, abs)]
     pub goal_current: i16,
     pub goal_velocity: i32,
-    /// Phys-validated, soft-clamped: garbage outside the rails rejects; an
-    /// out-of-soft goal runs to the soft wall (trajectory clamp) instead of
-    /// bouncing the write.
+    /// A goal outside the physical limits is refused. A goal outside the
+    /// soft limits is taken, and the move runs to the soft limit.
     #[ct_field(within = (
         &config::addr::pos_phys::POS_MIN_PHYS_COUNTS,
         &config::addr::pos_phys::POS_MAX_PHYS_COUNTS,
     ))]
     pub goal_position: i32,
-    /// Bus dead-man, kernel ticks (20 kHz: 20000 is one second, 65535 about
-    /// 3.3 s; kernel sec 2.7). A nonzero value with torque on is a countdown
-    /// that every instruction the bus dispatches to this servo reloads and
-    /// a TEL burst holds; at zero the kernel latches `deadman` and the drive
-    /// coasts until the torque enable ack. Torque off clears the countdown;
-    /// a fresh enable starts it from the field. 0 is off.
+    /// The bus dead-man in control ticks. 20000 is one second and 65535 is
+    /// about 3.3 s. A nonzero value with torque on is a countdown. Every
+    /// instruction addressed to this servo reloads it, and a TEL burst
+    /// holds it. When it runs out the dead-man fault latches, and the
+    /// drive coasts until the host enables torque again. Torque off clears
+    /// the countdown, and the next enable starts it from this field. 0 is
+    /// off.
     pub bus_deadman_ticks: u16,
-    /// Room for one more drive command inside the kernel's 20 B copy.
+    /// Reserved, room for one more drive command.
     #[ct_field(skip)]
     pub _rsvd_tail: u16,
 }
 
-/// Shunt-burst request. `burst_arm` is level, not an edge: 1 asks for a capture, 0
-/// releases the result back to Idle, so a host that dies mid-run leaves a
-/// servo that only has to be told 0. `burst_page` selects which slice of the
-/// capture the BURST section publishes. `burst_chans` (`burst::chans`) picks the
-/// extras sampled behind the shunt and their layout; latched with
+/// The request for a shunt capture. `burst_arm` is a level and not an
+/// edge. 1 asks for a capture and 0 releases the result, so a servo whose
+/// host died mid-run only has to be told 0. `burst_page` picks the page of
+/// the capture that the BURST region shows. `burst_chans` picks the extra
+/// channels sampled behind the shunt and their layout
+/// ([`chans`](crate::table::burst::chans)). It is latched with
 /// `burst_duty_q15` at the arm.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
@@ -82,23 +86,25 @@ pub struct ControlBurst {
     pub _rsvd_align: u8,
 }
 
-/// STAT lamp flash, the bench clapper. A committed nonzero write lights the
-/// lamp for that many control ticks (20 kHz: 2000 is 100 ms, 65535 about
-/// 3.3 s) above every other lamp rule, then the field reads 0 again. The
-/// host's own time of the write is the event; the lamp follows within one
-/// main-loop pass.
+/// A flash of the status lamp, for marking a moment on a camera or a
+/// scope. A committed nonzero write lights the lamp for that many control
+/// ticks, over every other lamp rule, and then the field reads 0 again.
+/// 2000 is 100 ms and 65535 is about 3.3 s. The lamp follows the write
+/// within one pass of the firmware's main loop.
 #[repr(C)]
 #[derive(Copy, Clone, Default, Block)]
 pub struct ControlStat {
     pub bench_lamp_ticks: u16,
 }
 
-/// Paged window onto the position table in RAM (`pos_lut` module).
-/// `pos_lut_page` selects `PAGE_POINTS` points of the array; a committed
-/// write carrying `pos_lut_cmd` STOREs the window into that page, FETCHes it
-/// back, or COMMITs the whole array; `pos_lut_state` reports what the kernel
-/// applies. Page, command and points are contiguous so one WRITE carries a
-/// page. Volatile: a reboot is the identity until the CALIB image loads.
+/// A paged window onto the position table in RAM (see
+/// [`pos_lut`](crate::pos_lut)). `pos_lut_page` picks `PAGE_POINTS` points
+/// of the table. A committed write that carries a `pos_lut_cmd` stores the
+/// window into that page, fetches the page back or commits the whole
+/// table. `pos_lut_state` reports what the firmware applies. The page, the
+/// command and the points are contiguous, so one WRITE carries a page.
+/// After a reboot the table is the identity until the saved CALIB image is
+/// loaded.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct ControlPosLut {
@@ -113,11 +119,12 @@ pub struct ControlPosLut {
     pub _rsvd_align: u8,
 }
 
-/// TEL burst arm (protocol sec 5.6): the row's chunks of the table, then
-/// the count, so one WRITE sets the row and arms. A row is chunk 0 and,
-/// when `tel_chunk1_len` is nonzero, chunk 1 behind it, each copied whole at
-/// its table layout. The chunks carry no rules: the arm admits a row
-/// (`tel::RowCheck`) at `tel::BAUD` only and disarms otherwise.
+/// The registers that arm a TEL burst (protocol sec 4.4): the row's chunks
+/// of the table and then the count, so one WRITE sets the row and arms. A
+/// row is chunk 0 and, when `tel_chunk1_len` is not 0, chunk 1 behind it.
+/// The chunk registers have no rules. The arm takes a row that passes
+/// [`RowCheck`](crate::tel::RowCheck) at the rate
+/// [`BAUD`](crate::tel::BAUD) and disarms otherwise.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 #[ct_block(hooks = crate::table::hooks::ControlTableHookEvents)]
@@ -126,27 +133,25 @@ pub struct ControlTel {
     pub tel_chunk0_len: u16,
     pub tel_chunk1_addr: u16,
     pub tel_chunk1_len: u16,
-    /// A committed nonzero write streams that many samples (one per fast
-    /// tick, batched 16 per `Stream` frame), then stops and releases the
-    /// line; 0 is disarmed. Composes with HOLD/COMMIT so a goal write and
-    /// the arm apply in the same instant. Any count the field holds arms: the
-    /// host is silent for the whole burst, and the kernel's own limits bound
-    /// the drive under it.
+    /// A committed nonzero write streams that many rows, one per control
+    /// tick and 16 per frame, and then releases the line. 0 is disarmed.
+    /// It works with HOLD and COMMIT, so a goal write and the arm apply at
+    /// the same instant. Any count arms. The host is silent for the whole
+    /// burst, and the servo's own limits bound the drive during it.
     #[ct_field(hook = on_tel_count_write)]
     pub tel_count: u16,
 }
 
-/// The loop-margin stimulus (kernel sec 2.7): a triangle on the velocity
-/// loop's reference in Velocity mode, rising and falling at
-/// `bench_inject_accel_q88` (Q8.8 c/s per medium period) over halves of
-/// `bench_inject_half_periods` medium periods, so its peak is
-/// `bench_inject_accel_q88 x bench_inject_half_periods / 2`. It runs only while a TEL
-/// burst streams under a loaded bus dead-man with no limit flag but the
-/// permit set; 0 in either field is off. The kernel reads the slope at most
-/// [`INJECT_ACCEL_MAX_Q88`] and the half-period at most
-/// [`INJECT_HALF_PERIODS_MAX`]. Read only by an image built with
-/// `loop-margin`, a bench image; the production and experiment images
-/// accept and ignore both. Volatile: a host zeroes both when it is done.
+/// The loop-margin stimulus, a triangle on the velocity loop's reference in
+/// Velocity mode. It rises and falls at `bench_inject_accel_q88`, in counts
+/// per second per medium period, Q8.8, over halves of
+/// `bench_inject_half_periods` medium periods. Its peak is
+/// `bench_inject_accel_q88 x bench_inject_half_periods / 2`. It runs only
+/// while a TEL burst streams under a loaded bus dead-man, with no limit
+/// flag set but the permit. 0 in either field is off. The firmware reads
+/// the slope at most [`INJECT_ACCEL_MAX_Q88`] and the half-period at most
+/// [`INJECT_HALF_PERIODS_MAX`]. Only a firmware image built for loop-margin
+/// tests reads the two fields. Every other image accepts and ignores them.
 #[repr(C)]
 #[derive(Copy, Clone, Default, Block)]
 pub struct ControlInject {
@@ -154,12 +159,13 @@ pub struct ControlInject {
     pub bench_inject_half_periods: u16,
 }
 
-/// The ceilings the kernel reads the two fields at: the triangle's peak,
-/// `0x7FFF x 512 / 2` in Q8.8, stays under 2^23, so its csQ16 form fits
-/// i32. 512 half-periods is 1.95 Hz.
+/// The ceiling of `bench_inject_half_periods`. 512 half-periods is 1.95 Hz.
+/// With both ceilings the triangle's peak stays under 2^23 in Q8.8.
 pub const INJECT_HALF_PERIODS_MAX: u16 = 512;
+/// The ceiling of `bench_inject_accel_q88`.
 pub const INJECT_ACCEL_MAX_Q88: u16 = 0x7FFF;
 
+/// The CONTROL region.
 #[repr(C)]
 #[derive(Section)]
 #[ct_section(
