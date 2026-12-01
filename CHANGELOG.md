@@ -8,11 +8,11 @@ The first release. It describes table layout 0.2.
 - `board`: the board inputs the protection limits and CALIB are seeded from, and their rules. A rule's message names the argument or the field that breaks it. `ProtectionDefaults::rail_source_mohm` is a `u16`, the width of its CALIB word. `CalibBoard::from_board` checks its input with `CalibBoard::violation` and panics on a broken rule.
 - `units`: `current_counts`, `vmotor_counts`, `rail_fold_q8`, `ms_ticks` and `us_ticks_u8`, the conversions into the table's counts and ticks. A sense chain is passed as a `ShuntChain` or a `DividerTap`, with named fields, to these and to the rules of `board`.
 - `table::hooks`: `ControlTableHookEvents`, the trait the firmware implements to act on a write to `id`, `baud_rate_idx`, `response_deadline_us` or `tel_count`.
-- `baud`: `BaudRate`, the four bus rates, and the rescue rate.
+- `baud`: `BaudRate`, the four bus rates, and the rescue rate. `BaudRate` is the type of the `baud_rate_idx` field, so the table refuses a byte that is no rate.
 - `tel`: the TEL burst rate, the longest row, the rows per frame and `RowCheck`.
 - `models`: the model-number registry and `MODEL_OSC_SERVO`.
 - `version`: `pack_version` and `unpack_version`. `pack_version` panics on a part that does not fit its bits, so a `const` version that does not fit fails the build.
 - `adc` and `pos_lut`: the ADC code domain and the position table's grid.
 - `descriptors`: the JSON descriptors of layouts 0.1 and 0.2, and `descriptors::ALL`.
-- The `table-export` tool, which writes the descriptor of the current layout. `fault_code` is an enum field in Rust and an integer in the 0.2 descriptor. Its values are listed under `FaultCode`.
+- The `table-export` tool, which writes the descriptor of the current layout. `fault_code` and `baud_rate_idx` are enum fields in Rust and integers in the 0.2 descriptor. Their values are listed under `FaultCode` and `BaudRate`.
 - The guide, in the `docs` folder, with the device facts the protocol leaves to each device.

@@ -142,7 +142,7 @@ impl ControlTableCell {
             defaults.pos_max_phys_counts,
         );
         self.set(f::common::ID, defaults.id);
-        self.set(f::common::BAUD_RATE_IDX, defaults.baud.as_idx());
+        self.set(f::common::BAUD_RATE_IDX, defaults.baud);
         self.set(
             f::common::RESPONSE_DEADLINE_US,
             defaults.response_deadline_us,
