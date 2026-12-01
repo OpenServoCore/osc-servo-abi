@@ -23,7 +23,7 @@ pub enum Mode {
 /// every goal at rest, so a host writes the mode first and the goals after
 /// it.
 #[repr(C)]
-#[derive(Copy, Clone, Default, Block)]
+#[derive(Copy, Clone, Debug, Default, Block)]
 #[ct_block(hooks = crate::table::hooks::ControlTableHookEvents)]
 pub struct ControlLifecycle {
     pub torque_enable: bool,
@@ -74,7 +74,7 @@ pub struct ControlLifecycle {
 /// ([`chans`](crate::table::burst::chans)). It is latched with
 /// `burst_duty_q15` at the arm.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct ControlBurst {
     #[ct_field(le = &config::addr::loop_current::DUTY_MAX_Q15, abs)]
     pub burst_duty_q15: i16,
@@ -92,7 +92,7 @@ pub struct ControlBurst {
 /// 2000 is 100 ms and 65535 is about 3.3 s. The lamp follows the write
 /// within one pass of the firmware's main loop.
 #[repr(C)]
-#[derive(Copy, Clone, Default, Block)]
+#[derive(Copy, Clone, Debug, Default, Block)]
 pub struct ControlStat {
     pub bench_lamp_ticks: u16,
 }
@@ -106,7 +106,7 @@ pub struct ControlStat {
 /// After a reboot the table is the identity until the saved CALIB image is
 /// loaded.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct ControlPosLut {
     #[ct_field(le = crate::pos_lut::PAGES as u8 - 1)]
     pub pos_lut_page: u8,
@@ -126,7 +126,7 @@ pub struct ControlPosLut {
 /// [`RowCheck`](crate::tel::RowCheck) at the rate
 /// [`BAUD`](crate::tel::BAUD) and disarms otherwise.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 #[ct_block(hooks = crate::table::hooks::ControlTableHookEvents)]
 pub struct ControlTel {
     pub tel_chunk0_addr: u16,
@@ -153,7 +153,7 @@ pub struct ControlTel {
 /// [`INJECT_HALF_PERIODS_MAX`]. Only a firmware image built for loop-margin
 /// tests reads the two fields. Every other image accepts and ignores them.
 #[repr(C)]
-#[derive(Copy, Clone, Default, Block)]
+#[derive(Copy, Clone, Debug, Default, Block)]
 pub struct ControlInject {
     pub bench_inject_accel_q88: u16,
     pub bench_inject_half_periods: u16,
@@ -167,7 +167,7 @@ pub const INJECT_ACCEL_MAX_Q88: u16 = 0x7FFF;
 
 /// The CONTROL region.
 #[repr(C)]
-#[derive(Section)]
+#[derive(Debug, Section)]
 #[ct_section(
     base = crate::table::CONTROL_BASE_ADDR,
     size = crate::table::CONTROL_REGION_SIZE,

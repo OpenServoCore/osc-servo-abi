@@ -46,14 +46,14 @@ pub const fn slot_addr(slot: u8) -> u16 {
 
 /// The span words of every slot, slot after slot.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct ProfileSlots {
     pub profile_words: [u16; PROFILE_SLOTS as usize * SPANS_PER_SLOT],
 }
 
 /// The PROFILE region.
 #[repr(C)]
-#[derive(Section)]
+#[derive(Debug, Section)]
 #[ct_section(
     base = crate::table::PROFILE_BASE_ADDR,
     size = crate::table::PROFILE_REGION_SIZE,

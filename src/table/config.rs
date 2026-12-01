@@ -33,7 +33,7 @@ pub enum StallResponse {
 /// The CONFIG common block, which holds how the servo talks on the bus. It
 /// sits at the front of the region with reserved bytes behind it.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 #[ct_block(hooks = crate::table::hooks::ControlTableHookEvents)]
 pub struct ConfigCommon {
     /// The servo's unicast ID.
@@ -54,7 +54,7 @@ pub struct ConfigCommon {
 /// The physical limits of travel in position counts, the lower one under
 /// the upper one.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct ConfigPosPhys {
     #[ct_field(lt = &addr::pos_phys::POS_MAX_PHYS_COUNTS)]
     pub pos_min_phys_counts: i32,
@@ -67,7 +67,7 @@ pub struct ConfigPosPhys {
 /// A host writes both sides in one write, because each side is checked
 /// against the other side as stored.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct ConfigPosSoft {
     #[ct_field(
         within = (&addr::pos_phys::POS_MIN_PHYS_COUNTS, &addr::pos_phys::POS_MAX_PHYS_COUNTS),
@@ -111,7 +111,7 @@ const _: () = assert!(
 /// A gain's prefix names its loop (`i_`, `v_` or `p_`), because field names
 /// are unique across the table.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct ConfigLoopCurrent {
     pub i_kp_q88: u16,
     pub i_ki_q412: u16,
@@ -127,7 +127,7 @@ pub const DEFAULT_DUTY_MAX_Q15: u16 = 32767;
 /// The velocity loop's PI gains, its anti-windup gain and the inertia
 /// feedforward.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct ConfigLoopVelocity {
     pub v_kp_q88: u16,
     pub v_ki_q412: u16,
@@ -138,7 +138,7 @@ pub struct ConfigLoopVelocity {
 /// The speed ceiling, the move speed, the profile's acceleration, the hold
 /// deadband and the position P gain.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct ConfigLoopPosition {
     /// The hard speed limit, written by calibration. The position loop's
     /// output and a Velocity goal are clamped at it, and the current of
@@ -175,7 +175,7 @@ pub const DEFAULT_POS_DEADBAND_COUNTS: u16 = 12;
 /// The motor's polarity and its brake at zero duty, the hard peak cap,
 /// the overcurrent trip, the stall policy and the collision trip.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct ConfigLimits {
     /// false when the motor is wired in reverse. The firmware then negates
     /// its motor output, so positive duty and current still raise the
@@ -225,7 +225,7 @@ pub const STALL_TAU_TRIP_OFF: u16 = u16::MAX;
 /// The winding estimate's cutoff and the time constants of its two heat
 /// nodes.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct ConfigThermal {
     /// The one thermal limit. The overtemperature fault latches while
     /// `t_winding_cc` reads this or more, and it cannot be cleared until
@@ -245,7 +245,7 @@ pub struct ConfigThermal {
 /// linearized position counts per amp of the current reference. 0 turns a
 /// term off.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct ConfigFusion {
     pub l1_q016: u16,
     pub l2_q88: u16,
@@ -275,7 +275,7 @@ pub const DEFAULT_L3_Q88: u16 = 128;
 /// Fault thresholds: the rail fold's slope, the position-error window and
 /// the sensor-delta screen.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct ConfigFaultCfg {
     /// The slope of the rail fold, Q8. The current ceiling is this many
     /// ccounts per vcount that the rail reads over the board's rail floor.
@@ -301,7 +301,7 @@ pub const DEFAULT_SENSOR_BAD_COUNT: u8 = 4;
 /// The CONFIG region. A write is always allowed and changes the live table
 /// only, until MGMT SAVE stores it (protocol sec 8.4).
 #[repr(C)]
-#[derive(Section)]
+#[derive(Debug, Section)]
 #[ct_section(
     base = crate::table::CONFIG_BASE_ADDR,
     size = crate::table::CONFIG_REGION_SIZE,

@@ -93,7 +93,7 @@ pub const fn page_span(page: u8) -> Option<(usize, usize)> {
 /// on the PWM edges in the trace. `burst_restore_dir` is always `DOWN` and
 /// is not measured.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct BurstWindow {
     #[ct_field(access = ro)]
     pub burst_page_echo: u8,
@@ -123,7 +123,7 @@ pub struct BurstWindow {
 
 /// The BURST region.
 #[repr(C)]
-#[derive(Section)]
+#[derive(Debug, Section)]
 #[ct_section(
     base = crate::table::BURST_BASE_ADDR,
     size = crate::table::BURST_REGION_SIZE,

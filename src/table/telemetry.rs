@@ -21,7 +21,7 @@ pub const STATUS_SAVE_CLEARS: u8 =
 /// counter by writing 0. The firmware adds to a counter without a lock, so
 /// a clear that meets an update can lose one of the two.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct TelemetryCommon {
     /// The alarm register (protocol sec 4.3). A host reads it when a
     /// status has ALERT set.
@@ -54,7 +54,7 @@ pub struct TelemetryCommon {
 /// The state a user checks first: the active mode, the fault code, the
 /// refused modes and the limit flags.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct TelemetryState {
     #[ct_field(access = ro)]
     pub mode_active: u8,
@@ -140,7 +140,7 @@ pub mod tick_flag {
 
 /// The estimates, in counts, updated every medium period.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct TelemetryEstimates {
     /// The fused position in position counts, Q16.
     #[ct_field(access = ro)]
@@ -193,7 +193,7 @@ pub struct TelemetryEstimates {
 
 /// The references the raw frame is read against.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct TelemetryRefs {
     /// The output of the current sense at zero current, in raw ADC
     /// counts. It starts as the measurement at boot and is then tracked
@@ -223,7 +223,7 @@ pub struct TelemetryRefs {
 /// The servo's health. A host clears a counter by writing 0, as in
 /// [`TelemetryCommon`].
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct TelemetryHealth {
     /// The mean share of the control period that the tick interrupt took
     /// over the last 4000 ticks, Q15. 32768 is the whole period.
@@ -255,7 +255,7 @@ pub struct TelemetryHealth {
 /// loop-margin stimulus. Only a firmware image built for loop-margin tests
 /// writes it. It reads 0 on every other image.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct TelemetryInject {
     #[ct_field(access = ro)]
     pub bench_omega_ref_q16: i32,
@@ -263,7 +263,7 @@ pub struct TelemetryInject {
 
 /// The TELEMETRY region.
 #[repr(C)]
-#[derive(Section)]
+#[derive(Debug, Section)]
 #[ct_section(base = crate::table::TELEMETRY_BASE_ADDR, size = crate::table::TELEMETRY_REGION_SIZE)]
 pub struct TelemetryRegs {
     pub common: TelemetryCommon,

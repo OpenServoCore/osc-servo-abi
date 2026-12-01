@@ -7,7 +7,7 @@ use control_table::{Block, Section};
 /// ends of the angle map ([`CalibKinematics`]) and the range a position
 /// table is checked against.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct CalibPot {
     pub raw_min: u16,
     pub raw_max: u16,
@@ -43,7 +43,7 @@ pub struct CalibPot {
 ///   `fric_breakaway_counts`, the breakaway friction in ccounts, are
 ///   identification's record. The firmware never reads them.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct CalibMotor {
     pub r_q12: u16,
     pub ke_uvs_per_rad: u16,
@@ -69,7 +69,7 @@ pub struct CalibMotor {
 /// is not 0. `gear_ratio_centi` is motor turns per output turn, times 100.
 /// All 0 is unset.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct CalibKinematics {
     pub angle_min_cdeg: i16,
     pub angle_max_cdeg: i16,
@@ -91,7 +91,7 @@ pub struct CalibKinematics {
 /// `t_winding_cc` reads `i16::MIN`, which is under every cutoff. A curve
 /// with both gains at 0 reads the NTC alone.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct CalibThermal {
     pub th_rise_q016: u16,
     pub th_rise2_q016: u16,
@@ -105,7 +105,7 @@ pub struct CalibThermal {
 /// limits from. The firmware never reads it. 0 is unknown, the state of a
 /// servo that was never calibrated. 1 is plastic and 2 is metal.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct CalibGear {
     pub gear_class: u8,
 }
@@ -115,7 +115,7 @@ pub struct CalibGear {
 /// converter skips after that code, in Q4 counts. 0 is no wide code there.
 /// See the [`adc`](crate::adc) module.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct CalibAdc {
     pub adc_wide_mid_q4: [u8; crate::adc::ADC_WIDE_SLOTS],
 }
@@ -133,7 +133,7 @@ pub enum NtcSite {
 
 /// [`NtcSite`] as its code.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct CalibNtcSite {
     #[ct_field(access = ro)]
     pub ntc_site: u8,
@@ -144,7 +144,7 @@ pub const SETTLE_WORDS: usize = 24;
 
 /// The board's NTC: its pull-up, R25 and beta.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct CalibNtc {
     #[ct_field(access = ro)]
     pub ntc_pullup_ohm: u16,
@@ -157,7 +157,7 @@ pub struct CalibNtc {
 /// The board's supply: VDD at the chip pin, the input drop at rest, and the
 /// source a stall may sag the rail through.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct CalibSupply {
     #[ct_field(access = ro)]
     pub vdd_mv: u16,
@@ -173,7 +173,7 @@ pub struct CalibSupply {
 /// The board's current sense: the shunt, the amplifier gain times 1000, and
 /// the overcurrent trip CONFIG is seeded from.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct CalibCurrentSense {
     #[ct_field(access = ro)]
     pub shunt_r_mohm: u16,
@@ -189,7 +189,7 @@ pub struct CalibCurrentSense {
 /// divider that biases the terminals, and the bias it makes nominally. The
 /// bias measured at boot is `vmotor_bias_counts` in TELEMETRY.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct CalibVoltageSense {
     #[ct_field(access = ro)]
     pub vbus_div_top_ohm: u16,
@@ -212,7 +212,7 @@ pub struct CalibVoltageSense {
 /// ticks. The period is the full scale of `duty_ticks` and of the window
 /// floors.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct CalibTiming {
     #[ct_field(access = ro)]
     pub tick_hz: u16,
@@ -258,7 +258,7 @@ pub struct CalibCharacterization {
 /// changes the live table only, until MGMT SAVE stores it (protocol
 /// sec 8.4).
 #[repr(C)]
-#[derive(Section)]
+#[derive(Debug, Section)]
 #[ct_section(
     base = crate::table::CALIB_BASE_ADDR,
     size = crate::table::CALIB_REGION_SIZE,
