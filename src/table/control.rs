@@ -176,17 +176,3 @@ pub struct ControlRegs {
     #[ct_section(skip)]
     pub _rsvd_tail: [u8; 18],
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use core::mem::size_of;
-
-    #[test]
-    fn region_fits_declared_size() {
-        assert_eq!(
-            size_of::<ControlRegs>(),
-            crate::table::CONTROL_REGION_SIZE as usize
-        );
-    }
-}

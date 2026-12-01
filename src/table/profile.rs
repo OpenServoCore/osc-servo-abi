@@ -78,6 +78,15 @@ impl ProfileRegs {
 mod tests {
     use super::*;
 
+    /// The word is `[addr:10][count:6]`, the address in the high bits.
+    #[test]
+    fn span_word_puts_the_address_over_the_count() {
+        assert_eq!(span_word(0x208, 63), 0x823F);
+        assert_eq!(span_word(1, 0), 1 << 6);
+        assert_eq!(span_word(0, 1), 1);
+        assert_eq!((PROFILE_SLOTS, SPANS_PER_SLOT), (4, 8));
+    }
+
     #[test]
     fn span_word_packs_and_unpacks() {
         assert_eq!(span_of(span_word(0x0200, 8)), Some((0x0200, 8)));
