@@ -69,14 +69,37 @@ impl BaudRate {
 
 const _: () = assert!(BaudRate::RESCUE.as_hz() == osc_protocol::wire::RESCUE_BAUD_HZ);
 
+/// The error of `BaudRate::try_from` for a byte that is no rate's index.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct BaudIndexError(u8);
+
+impl BaudIndexError {
+    /// Returns the byte that was refused.
+    pub const fn index(self) -> u8 {
+        self.0
+    }
+}
+
+impl core::fmt::Display for BaudIndexError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "baud rate index {} is not one of 0 to 3", self.0)
+    }
+}
+
+impl core::error::Error for BaudIndexError {}
+
 /// Lets `osc_protocol::frame::RebootReq<BaudRate>` parse a rate index.
 impl TryFrom<u8> for BaudRate {
-    type Error = ();
+    type Error = BaudIndexError;
 
-    /// `Err` unless `idx` is `0..=3`.
+    /// Returns the rate with the index `idx`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BaudIndexError`] unless `idx` is `0..=3`.
     #[inline]
-    fn try_from(idx: u8) -> Result<Self, ()> {
-        Self::from_idx(idx).ok_or(())
+    fn try_from(idx: u8) -> Result<Self, BaudIndexError> {
+        Self::from_idx(idx).ok_or(BaudIndexError(idx))
     }
 }
 
@@ -118,7 +141,8 @@ mod tests {
             assert_eq!(rate.as_hz(), hz);
         }
         assert_eq!(BaudRate::from_idx(4), None);
-        assert_eq!(BaudRate::try_from(4), Err(()));
+        let refused = BaudRate::try_from(4).unwrap_err();
+        assert_eq!(refused.index(), 4);
         assert_eq!(BaudRate::default(), BaudRate::RESCUE);
     }
 
@@ -165,6 +189,17 @@ mod tests {
             t.write(at, &[4]),
             Err(Error::Validation(ValidationKind::Enum))
         );
+    }
+
+    /// The error names the byte, and is an error a host can box.
+    #[test]
+    fn a_refused_index_says_which_byte() {
+        extern crate std;
+        use std::string::ToString;
+        let e = BaudRate::try_from(7).unwrap_err();
+        assert_eq!(e.to_string(), "baud rate index 7 is not one of 0 to 3");
+        let boxed: std::boxed::Box<dyn core::error::Error> = std::boxed::Box::new(e);
+        assert!(boxed.source().is_none());
     }
 
     #[test]
