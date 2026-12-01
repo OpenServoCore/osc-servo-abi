@@ -5,6 +5,7 @@
 
 pub mod adc;
 pub mod baud;
+pub mod descriptors;
 pub mod models;
 pub mod pos_lut;
 pub mod table;

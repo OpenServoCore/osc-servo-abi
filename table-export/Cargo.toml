@@ -1,0 +1,11 @@
+[package]
+name    = "table-export"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+osc-servo-abi  = { path = ".." }
+control-table  = { git = "https://github.com/OpenServoCore/control-table", rev = "fe1fae10518c6b1668436058f5cdc3446829cef2" }
+serde          = { version = "1", features = ["derive"] }
+serde_json     = "1"
