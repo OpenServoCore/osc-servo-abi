@@ -8,6 +8,17 @@
 
 const ADC_COUNTS_PER_VDD: u64 = 4096;
 
+/// Copper's resistance rise per hundredth of a degree, 0.00393 per degree,
+/// Q26. CALIB `r_q12` is stated on this slope,
+/// `r(T) = r_q12 x (1 + alpha x (T - 25.00 C))`, and the firmware raises it
+/// along the same slope for `r_hat_q12`. A host converts a measured
+/// resistance to [`R_REF_CC`] with it.
+pub const COPPER_ALPHA_Q26: u32 = 2637;
+
+/// The temperature CALIB `r_q12` is stated at, 25.00 C, in hundredths of a
+/// degree.
+pub const R_REF_CC: i32 = 2500;
+
 /// Returns `ms` milliseconds in control ticks at
 /// [`TICK_HZ`](crate::TICK_HZ).
 pub const fn ms_ticks(ms: u32) -> u32 {
@@ -172,6 +183,16 @@ mod tests {
     fn bias_nominal_is_vdd_through_the_bias_divider_at_any_vdd() {
         assert_eq!(vmotor_counts(3300, &tap(430, 100, 3300)), 773);
         assert_eq!(vmotor_counts(3280, &tap(430, 100, 3280)), 773);
+    }
+
+    /// The slope is copper's 0.00393 per degree, rounded to Q26 per
+    /// hundredth of a degree.
+    #[test]
+    fn copper_slope_is_the_handbook_value_in_q26() {
+        // 393e-5 per degree is 393e-7 per hundredth.
+        let q26 = ((393u64 << 26) + 5_000_000) / 10_000_000;
+        assert_eq!(q26, COPPER_ALPHA_Q26 as u64);
+        assert_eq!(R_REF_CC, 25_00);
     }
 
     #[test]
