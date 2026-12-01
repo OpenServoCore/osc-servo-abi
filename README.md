@@ -67,7 +67,7 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo test --workspace --release
-RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+RUSTDOCFLAGS="-D warnings -D missing_docs" cargo doc --workspace --no-deps
 cargo run -p table-export -- descriptors
 ```
 
