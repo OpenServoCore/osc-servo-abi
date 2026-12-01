@@ -55,10 +55,6 @@ The guide is in [`docs`](docs), one file per topic. `cargo doc --open` shows the
 | [Descriptors](docs/descriptors.md) | The JSON files, how a host picks one for a servo, and the tool that writes them. |
 | [Device facts](docs/device.md) | What the protocol leaves each device to state: how long SAVE and FACTORY stall, the traffic the servo serves in time, which profile reads arrive whole, and the bootloader. |
 
-## Status
-
-The crate is pre-1.0 and its API can still change. [CHANGELOG.md](CHANGELOG.md) lists what each release has.
-
 ## Contributing
 
 Bug reports and pull requests are welcome on [GitHub](https://github.com/OpenServoCore/osc-servo-abi). CI runs these on every pull request, and they can be run locally first:
