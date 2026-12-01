@@ -23,15 +23,40 @@ pub const STATUS_SAVE_CLEARS: u8 =
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Block)]
 pub struct TelemetryCommon {
-    /// The alarm register (protocol sec 4.3). A host reads it when a
-    /// status has ALERT set.
+    /// The alarm register (protocol sec 4.3), one bit per latched fault. A
+    /// host reads it when a status has ALERT set. Any set bit turns the
+    /// drive off. The `torque_enable` edge from false to true is the only
+    /// acknowledgement. It clears every bit, and a condition still present
+    /// latches again. The bits, by their names in the firmware:
+    ///
+    /// - bit 0 `BIT_OVER_CURRENT`: the current read over `oc_trip_counts`
+    ///   in size for `oc_trip_ticks` readings in a row.
+    /// - bit 1 `BIT_OVER_TEMP`: `t_winding_cc` read `cutoff_cc` or more.
+    /// - bit 2 `BIT_STALL`: a press or a collision under
+    ///   [`StallResponse::Fault`](crate::table::StallResponse::Fault).
+    /// - bit 3 `BIT_POSITION_ERROR`: in Position, the profile and the
+    ///   position estimate were more than `pos_error_counts` apart, in
+    ///   either direction, for `pos_error_time_ticks`.
+    /// - bit 4 `BIT_SENSOR`: the raw position jumped by more than
+    ///   `sensor_delta_max` on `sensor_bad_count` medium periods in a row,
+    ///   or the ADC scan a control tick waits for never arrived.
+    /// - bit 5: unassigned.
+    /// - bit 6 `BIT_CONFIG`: torque is on in a mode `refused_modes` holds.
+    /// - bit 7 `BIT_DEADMAN`: the `bus_deadman_ticks` countdown ran out.
     #[ct_field(access = ro)]
     pub fault_flags: u8,
-    /// The `STATUS_FLAG_*` bits. Bit 0 is set when a committed write
-    /// changes CONFIG, CALIB or PROFILE, or a position table store or
-    /// commit runs. Bits 1 and 2 say that boot loaded no CONFIG image and
-    /// no CALIB image. A successful SAVE clears all three. Bits 3 to 7 are
-    /// reserved.
+    /// The `STATUS_FLAG_*` bits:
+    ///
+    /// - bit 0 [`STATUS_FLAG_UNSAVED`]: since boot or the last SAVE, a
+    ///   committed write covered a byte of CONFIG, CALIB or PROFILE, an
+    ///   ASSIGN set the ID, or a position table STORE or COMMIT ran. A
+    ///   write of the value already there sets it too.
+    /// - bit 1 [`STATUS_FLAG_CONFIG_DEFAULTS`]: boot loaded no CONFIG
+    ///   image.
+    /// - bit 2 [`STATUS_FLAG_CALIB_DEFAULTS`]: boot loaded no CALIB image.
+    /// - bits 3 to 7: reserved.
+    ///
+    /// A successful SAVE clears all three.
     #[ct_field(access = ro)]
     pub status_flags: u8,
     /// The clock trim the servo has applied (protocol sec 8.3), in signed
@@ -39,6 +64,7 @@ pub struct TelemetryCommon {
     /// slower. It is not saved.
     #[ct_field(access = ro)]
     pub trim_steps: i8,
+    /// Reserved.
     #[ct_field(skip)]
     pub _rsvd_align: u8,
     /// Frames dropped for a bad CRC.
@@ -47,6 +73,7 @@ pub struct TelemetryCommon {
     /// Frames dropped for bad framing.
     #[ct_field(access = rw)]
     pub framing_drop_count: u32,
+    /// Reserved, room for more common registers.
     #[ct_field(skip)]
     pub _rsvd_tail: [u8; 20],
 }
@@ -56,18 +83,60 @@ pub struct TelemetryCommon {
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Block)]
 pub struct TelemetryState {
+    /// The [`Mode`](crate::table::Mode) value the servo read from `mode` at
+    /// its last medium period, torque on or off. An image built for
+    /// experiments always reads `OpenLoop`.
     #[ct_field(access = ro)]
     pub mode_active: u8,
+    /// The kind of the fault that latched last since the acknowledgement,
+    /// or 0. A fault whose bit is already set does not change it. The
+    /// codes, by their names in the firmware:
+    ///
+    /// - 0 `CODE_NONE`: no fault.
+    /// - 1 `CODE_OVER_CURRENT`, 2 `CODE_OVER_TEMP`, 3 `CODE_STALL`,
+    ///   4 `CODE_POSITION_ERROR`, 5 `CODE_SENSOR`: the fault of
+    ///   `fault_flags` bit 0 to 4.
+    /// - 7 `CODE_CONFIG`: the fault of bit 6.
+    /// - 9 `CODE_DEADMAN`: the fault of bit 7.
+    ///
+    /// Codes 6 and 8 are unassigned.
     #[ct_field(access = ro)]
     pub fault_code: u8,
     /// The modes the servo refuses now, one bit per
     /// [`Mode`](crate::table::Mode) at `1 << mode`. It follows a write that
     /// changes it within a medium period, torque on or off. The experiment
     /// image refuses nothing and reads 0.
+    ///
+    /// - bits 2 and 3 (Velocity, Position): `ke_vpc_q412` or
+    ///   `recip_ke_q610` is 0.
+    /// - bits 1 to 3 (Current, Velocity, Position): `current_limit_counts`
+    ///   or `speed_ceiling_cps` is 0.
+    /// - bit 0 (OpenLoop) is never set.
     #[ct_field(access = ro)]
     pub refused_modes: u8,
     /// Which limit holds the command back, one bit per reason. 0 is none.
-    /// It is updated every medium period.
+    /// It is updated every medium period, torque on or off. The bits, by
+    /// their names in the firmware:
+    ///
+    /// - bit 0 `CEILING`: the command sat at the current ceiling. In
+    ///   OpenLoop the duty ceiling held the duty under the goal, and in
+    ///   the closed loops the current reference sat at `i_lim_counts`.
+    /// - bit 1 `YIELD`: a press or a collision folded the limit to
+    ///   `yield_current_counts`.
+    /// - bit 2 `ENDSTOP`: a soft limit, or a physical limit while the soft
+    ///   limits are off, closed the side of the band toward it.
+    /// - bit 3 `PERMIT`: the `stall_permit` lease is live.
+    /// - bit 4 `SPEED`: in Current mode, the fold under
+    ///   `speed_ceiling_cps` sits under the composed limit.
+    /// - bit 5 `UNSET`: `current_limit_counts` or `speed_ceiling_cps` is 0,
+    ///   so every closed-loop mode is refused.
+    /// - bit 6 `RAIL`: the rail fold binds under the cap.
+    /// - bit 7 `GOAL`: `goal_current` binds under the cap.
+    ///
+    /// With neither bit 6 nor bit 7 set, the cap `current_limit_counts` is
+    /// the lowest of the three ceilings. A tie between the rail fold and
+    /// the goal under the cap sets both. A press fold (bit 1) can hold
+    /// `i_lim_counts` lower still.
     #[ct_field(access = ro)]
     pub limit_flags: u8,
 }
@@ -81,8 +150,11 @@ pub struct TelemetryState {
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Block)]
 pub struct TelemetryTick {
+    /// Where the ADC's DMA writes the raw scans. It is not a field.
     #[ct_field(skip)]
     pub _scan: [u16; 9],
+    /// The position sensor's raw ADC code at the crest of the PWM
+    /// counter. It is neither linearized nor corrected for a wide code.
     #[ct_field(access = ro)]
     pub pos: u16,
     /// Direct supply divider tap (the rail `vbus_counts` derives from).
@@ -94,14 +166,19 @@ pub struct TelemetryTick {
     /// The shunt at the crest of the PWM counter.
     #[ct_field(access = ro)]
     pub current_raw: u16,
+    /// The A terminal's tap at the crest of the PWM counter, raw ADC
+    /// counts.
     #[ct_field(access = ro)]
     pub vmotor_a: u16,
+    /// The B terminal's tap at the crest of the PWM counter, raw ADC
+    /// counts.
     #[ct_field(access = ro)]
     pub vmotor_b: u16,
     /// The PWM compare width the window measured was driven at, negative
     /// in reverse. Full scale is CALIB `pwm_period_ticks`.
     #[ct_field(access = ro)]
     pub duty_ticks: i16,
+    /// The shunt in the trough of the PWM counter, raw ADC counts.
     #[ct_field(access = ro)]
     pub current_trough: u16,
     /// The winding's current, signed. It is the shunt sample of the drive
@@ -115,14 +192,21 @@ pub struct TelemetryTick {
     /// terminal taps cannot read.
     #[ct_field(access = ro)]
     pub vdiff_counts: i16,
+    /// The A terminal's tap in the trough of the PWM counter, raw ADC
+    /// counts.
     #[ct_field(access = ro)]
     pub vmotor_a_trough: u16,
+    /// The B terminal's tap in the trough of the PWM counter, raw ADC
+    /// counts.
     #[ct_field(access = ro)]
     pub vmotor_b_trough: u16,
     /// [`tick_flag`] bits: the shunt window was read, a fault is
     /// latched, the terminal window was read.
     #[ct_field(access = ro)]
     pub tick_flags: u16,
+    /// The count of control ticks that ran since boot. It wraps, and it
+    /// does not count while a shunt capture runs. Its low 16 bits are the
+    /// `tick` of a TEL frame (protocol sec 4.4).
     #[ct_field(access = ro)]
     pub sample_tick: u32,
 }
@@ -156,6 +240,9 @@ pub struct TelemetryEstimates {
     /// Effective current ceiling after limit folds.
     #[ct_field(access = ro)]
     pub i_lim_counts: u16,
+    /// The supply rail in vcounts, the scale of the motor-terminal taps.
+    /// It is `vbus_raw` taken through the two dividers onto that scale and
+    /// averaged with a weight of 1/8 per medium period.
     #[ct_field(access = ro)]
     pub vbus_counts: u16,
     /// The winding estimate in hundredths of a degree: the board NTC plus
@@ -168,8 +255,14 @@ pub struct TelemetryEstimates {
     /// estimate's base.
     #[ct_field(access = ro)]
     pub t_ntc_cc: i16,
-    /// Bit 0 is set while no NTC curve is set, and bit 1 on an NTC fault.
-    /// Bits 2 to 7 are reserved and 0.
+    /// The state of the winding estimate:
+    ///
+    /// - bit 0 `UNSET`: no NTC curve is set (`ntc_k1_q88` is 0).
+    ///   `t_winding_cc` then reads `i16::MIN`.
+    /// - bit 1 `NTC_FAULT`: the NTC reads within 8 counts of a rail, with
+    ///   or without a curve, or the curve gives a temperature outside
+    ///   -40.00 C to 150.00 C.
+    /// - bits 2 to 7: reserved and 0.
     #[ct_field(access = ro)]
     pub therm_flags: u8,
     /// 1 when a back-EMF measurement fed the velocity loop's speed this
@@ -201,7 +294,9 @@ pub struct TelemetryRefs {
     #[ct_field(access = ro)]
     pub current_bias_counts: u16,
     /// The motor-terminal divider bias measured at boot, in raw ADC counts.
-    /// The terminal taps read this with the rail at 0.
+    /// A terminal tap reads it while the driver is off and its terminal
+    /// floats. It is `vmotor_bias_nom_counts` when the boot measurement
+    /// fails.
     #[ct_field(access = ro)]
     pub vmotor_bias_counts: u16,
     /// The chip's 1.2 V internal reference, counted against VDD, which is
@@ -234,7 +329,8 @@ pub struct TelemetryHealth {
     #[ct_field(access = rw)]
     pub tick_over_count: u16,
     /// Control ticks that never ran, because the tick before was still
-    /// running or a SAVE stalled the chip. Updated every 20 ticks. Wraps.
+    /// running or a SAVE stalled the chip. One hold-off counts at most 16,
+    /// however long it lasts. Updated every 20 ticks. Wraps.
     #[ct_field(access = rw)]
     pub tick_lost_count: u16,
     /// Control ticks whose motor command reached the PWM timer late, so
@@ -257,6 +353,7 @@ pub struct TelemetryHealth {
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Block)]
 pub struct TelemetryInject {
+    /// The reference, in counts per second, Q16.
     #[ct_field(access = ro)]
     pub bench_omega_ref_q16: i32,
 }
@@ -266,15 +363,24 @@ pub struct TelemetryInject {
 #[derive(Debug, Section)]
 #[ct_section(base = crate::table::TELEMETRY_BASE_ADDR, size = crate::table::TELEMETRY_REGION_SIZE)]
 pub struct TelemetryRegs {
+    /// The common block.
     pub common: TelemetryCommon,
+    /// The state block.
     pub state: TelemetryState,
+    /// The estimates.
     pub estimates: TelemetryEstimates,
+    /// The samples of one control tick.
     pub tick: TelemetryTick,
+    /// The references.
     pub refs: TelemetryRefs,
+    /// The health counters.
     pub health: TelemetryHealth,
+    /// Reserved.
     #[ct_section(skip)]
     pub _rsvd_align: [u8; 2],
+    /// The loop-margin reference.
     pub inject: TelemetryInject,
+    /// Reserved.
     #[ct_section(skip)]
     pub _rsvd_tail: [u8; 56],
 }

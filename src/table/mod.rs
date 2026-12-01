@@ -89,12 +89,19 @@ const _: () = assert!(
 #[derive(Table)]
 #[ct_table(size = 1024)]
 pub struct ControlTable {
+    /// The IDENTITY region.
     pub identity: IdentityRegs,
+    /// The TELEMETRY region.
     pub telemetry: TelemetryRegs,
+    /// The CONTROL region.
     pub control: ControlRegs,
+    /// The CONFIG region.
     pub config: ConfigRegs,
+    /// The CALIB region.
     pub calib: CalibRegs,
+    /// The PROFILE region.
     pub profile: ProfileRegs,
+    /// The BURST region.
     pub burst: BurstRegs,
 }
 

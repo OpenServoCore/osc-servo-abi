@@ -27,8 +27,11 @@ pub struct IdentityCommon {
     /// The `CAP_*` bits.
     #[ct_field(access = ro)]
     pub capability_flags: u32,
+    /// The revision of the board the firmware was built for, as its board
+    /// file states it.
     #[ct_field(access = ro)]
     pub hardware_revision: u8,
+    /// Reserved.
     #[ct_field(skip)]
     pub _rsvd_identity: u8,
     /// The longest TEL row in bytes.
@@ -37,6 +40,8 @@ pub struct IdentityCommon {
     /// The most chunks a TEL row has.
     #[ct_field(access = ro)]
     pub tel_chunks_max: u8,
+    /// Reserved, room for more common registers. A `capability_flags` bit
+    /// says when one is there.
     #[ct_field(skip)]
     pub _rsvd_tel: [u8; 4],
 }
@@ -49,5 +54,6 @@ pub struct IdentityCommon {
     size = crate::table::IDENTITY_REGION_SIZE,
 )]
 pub struct IdentityRegs {
+    /// The identity block, the whole region.
     pub common: IdentityCommon,
 }
