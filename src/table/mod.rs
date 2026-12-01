@@ -17,9 +17,8 @@
 //! Everything a SAVE keeps is one run, `CONFIG_BASE_ADDR..BURST_BASE_ADDR`;
 //! everything in front of it is live.
 //!
-//! Owners go through `RegionStorage::with`/`with_mut` on the storage cell.
-//! Cross-domain readers that must avoid forming `&T` (aliasing-sensitive
-//! paths) use raw-pointer reads via `RegionStorageRaw::region_ptr`.
+//! Owners go through `get`/`set` on the storage cell, one whole field per
+//! load or store, and never form `&T` into the shared table.
 
 pub mod burst;
 pub mod calib;
@@ -51,7 +50,7 @@ pub use telemetry::{
 };
 
 use crate::table::config::{ConfigDefaults, ProtectionSeed};
-use control_table::{RegionStorage, Table};
+use control_table::Table;
 
 pub const IDENTITY_REGION_SIZE: u16 = 16;
 pub const TELEMETRY_REGION_SIZE: u16 = 192;
@@ -98,42 +97,72 @@ impl ControlTableCell {
     /// `config::ProtectionDefaults` through its chains. Caller must be sole
     /// writer (install-time, pre-IRQ).
     pub fn seed_config_defaults(&self, defaults: &ConfigDefaults, protection: &ProtectionSeed) {
-        // SAFETY: install-time, pre-IRQ, sole writer.
-        self.with_mut(|t| {
-            let cfg = &mut t.config;
-            cfg.pos_phys.pos_min_phys_counts = defaults.pos_min_phys_counts;
-            cfg.pos_phys.pos_max_phys_counts = defaults.pos_max_phys_counts;
-            cfg.common.id = defaults.id;
-            cfg.common.baud_rate_idx = defaults.baud.as_idx();
-            cfg.common.response_deadline_us = defaults.response_deadline_us;
-            // Core-owned safe defaults; gains stay at their zero seed so
-            // every loop boots inert. Enum defaults are discriminant 0. The
-            // current cap and the speed ceiling stay 0, unset: no compiled
-            // value is right for an unknown motor, so every closed mode is
-            // refused until calibration writes them.
-            cfg.loop_current.duty_max_q15 = config::DEFAULT_DUTY_MAX_Q15;
-            cfg.loop_position.accel_limit_q88 = config::DEFAULT_ACCEL_LIMIT_Q88;
-            cfg.loop_position.pos_deadband_counts = config::DEFAULT_POS_DEADBAND_COUNTS;
-            cfg.fusion.l1_q016 = config::DEFAULT_L1_Q016;
-            cfg.fusion.l2_q88 = config::DEFAULT_L2_Q88;
-            cfg.fusion.l3_q88 = config::DEFAULT_L3_Q88;
-            let p = protection;
-            cfg.limits.drive_polarity = p.drive_polarity;
-            cfg.limits.stall_omega_max_cps = config::DEFAULT_STALL_OMEGA_MAX_CPS;
-            cfg.limits.stall_time_ticks = config::DEFAULT_STALL_TIME_TICKS;
-            cfg.limits.yield_current_counts = p.yield_current_counts;
-            cfg.limits.stall_release_counts = p.stall_release_counts;
-            cfg.limits.collision_trip_counts = config::STALL_TAU_TRIP_OFF;
-            cfg.limits.oc_trip_counts = p.oc_trip_counts;
-            cfg.limits.oc_trip_ticks = p.oc_trip_ticks;
-            cfg.thermal.thermal_tau_s = p.thermal_tau_s;
-            cfg.thermal.cutoff_cc = p.cutoff_cc;
-            cfg.fault_cfg.pos_error_counts = config::DEFAULT_POS_ERROR_COUNTS;
-            cfg.fault_cfg.pos_error_time_ticks = config::DEFAULT_POS_ERROR_TIME_TICKS;
-            cfg.fault_cfg.sensor_delta_max = config::DEFAULT_SENSOR_DELTA_MAX;
-            cfg.fault_cfg.sensor_bad_count = config::DEFAULT_SENSOR_BAD_COUNT;
-            cfg.fault_cfg.rail_fold_q8 = p.rail_fold_q8;
-        });
+        use field::config as f;
+        self.set(
+            f::pos_phys::POS_MIN_PHYS_COUNTS,
+            defaults.pos_min_phys_counts,
+        );
+        self.set(
+            f::pos_phys::POS_MAX_PHYS_COUNTS,
+            defaults.pos_max_phys_counts,
+        );
+        self.set(f::common::ID, defaults.id);
+        self.set(f::common::BAUD_RATE_IDX, defaults.baud.as_idx());
+        self.set(
+            f::common::RESPONSE_DEADLINE_US,
+            defaults.response_deadline_us,
+        );
+        // Core-owned safe defaults; gains stay at their zero seed so
+        // every loop boots inert. Enum defaults are discriminant 0. The
+        // current cap and the speed ceiling stay 0, unset: no compiled
+        // value is right for an unknown motor, so every closed mode is
+        // refused until calibration writes them.
+        self.set(f::loop_current::DUTY_MAX_Q15, config::DEFAULT_DUTY_MAX_Q15);
+        self.set(
+            f::loop_position::ACCEL_LIMIT_Q88,
+            config::DEFAULT_ACCEL_LIMIT_Q88,
+        );
+        self.set(
+            f::loop_position::POS_DEADBAND_COUNTS,
+            config::DEFAULT_POS_DEADBAND_COUNTS,
+        );
+        self.set(f::fusion::L1_Q016, config::DEFAULT_L1_Q016);
+        self.set(f::fusion::L2_Q88, config::DEFAULT_L2_Q88);
+        self.set(f::fusion::L3_Q88, config::DEFAULT_L3_Q88);
+        let p = protection;
+        self.set(f::limits::DRIVE_POLARITY, p.drive_polarity);
+        self.set(
+            f::limits::STALL_OMEGA_MAX_CPS,
+            config::DEFAULT_STALL_OMEGA_MAX_CPS,
+        );
+        self.set(
+            f::limits::STALL_TIME_TICKS,
+            config::DEFAULT_STALL_TIME_TICKS,
+        );
+        self.set(f::limits::YIELD_CURRENT_COUNTS, p.yield_current_counts);
+        self.set(f::limits::STALL_RELEASE_COUNTS, p.stall_release_counts);
+        self.set(f::limits::COLLISION_TRIP_COUNTS, config::STALL_TAU_TRIP_OFF);
+        self.set(f::limits::OC_TRIP_COUNTS, p.oc_trip_counts);
+        self.set(f::limits::OC_TRIP_TICKS, p.oc_trip_ticks);
+        self.set(f::thermal::THERMAL_TAU_S, p.thermal_tau_s);
+        self.set(f::thermal::CUTOFF_CC, p.cutoff_cc);
+        self.set(
+            f::fault_cfg::POS_ERROR_COUNTS,
+            config::DEFAULT_POS_ERROR_COUNTS,
+        );
+        self.set(
+            f::fault_cfg::POS_ERROR_TIME_TICKS,
+            config::DEFAULT_POS_ERROR_TIME_TICKS,
+        );
+        self.set(
+            f::fault_cfg::SENSOR_DELTA_MAX,
+            config::DEFAULT_SENSOR_DELTA_MAX,
+        );
+        self.set(
+            f::fault_cfg::SENSOR_BAD_COUNT,
+            config::DEFAULT_SENSOR_BAD_COUNT,
+        );
+        self.set(f::fault_cfg::RAIL_FOLD_Q8, p.rail_fold_q8);
     }
 
     /// Stamp the RO sense primitives the host converts raw counts with
@@ -141,30 +170,40 @@ impl ControlTableCell {
     /// host-writable state. Caller must be sole writer (install-time,
     /// pre-IRQ).
     pub fn seed_calib_sense(&self, sense: &CalibSense, ext: &CalibSenseExt, pwm_period_ticks: u16) {
-        // SAFETY: install-time, pre-IRQ, sole writer.
-        self.with_mut(|t| {
-            let c = &mut t.calib;
-            c.ntc.ntc_pullup_ohm = ext.ntc_pullup_ohm;
-            c.ntc.ntc_r25_ohm = ext.ntc_r25_ohm;
-            c.ntc.ntc_beta = ext.ntc_beta;
-            c.supply.vdd_mv = sense.vdd_mv;
-            c.supply.rail_drop_mv = ext.rail_drop_mv;
-            c.current_sense.shunt_r_mohm = sense.shunt_r_mohm;
-            c.current_sense.shunt_gain_milli = sense.shunt_gain_milli;
-            let v = &mut c.voltage_sense;
-            v.vbus_div_top_ohm = ext.vbus_div_top_ohm;
-            v.vbus_div_bot_ohm = ext.vbus_div_bot_ohm;
-            v.vmotor_div_top_ohm = sense.vmotor_div_top_ohm;
-            v.vmotor_div_bot_ohm = sense.vmotor_div_bot_ohm;
-            v.vmotor_bias_top_ohm = ext.vmotor_bias_top_ohm;
-            v.vmotor_bias_bot_ohm = ext.vmotor_bias_bot_ohm;
-            v.vmotor_bias_nom_counts = ext.vmotor_bias_nom_counts;
-            let tm = &mut c.timing;
-            tm.tick_hz = sense.tick_hz;
-            tm.pwm_period_ticks = pwm_period_ticks;
-            tm.i_window_min_ticks = sense.i_window_min_ticks;
-            tm.v_window_min_ticks = sense.v_window_min_ticks;
-        });
+        use field::calib as f;
+        self.set(f::ntc::NTC_PULLUP_OHM, ext.ntc_pullup_ohm);
+        self.set(f::ntc::NTC_R25_OHM, ext.ntc_r25_ohm);
+        self.set(f::ntc::NTC_BETA, ext.ntc_beta);
+        self.set(f::supply::VDD_MV, sense.vdd_mv);
+        self.set(f::supply::RAIL_DROP_MV, ext.rail_drop_mv);
+        self.set(f::current_sense::SHUNT_R_MOHM, sense.shunt_r_mohm);
+        self.set(f::current_sense::SHUNT_GAIN_MILLI, sense.shunt_gain_milli);
+        self.set(f::voltage_sense::VBUS_DIV_TOP_OHM, ext.vbus_div_top_ohm);
+        self.set(f::voltage_sense::VBUS_DIV_BOT_OHM, ext.vbus_div_bot_ohm);
+        self.set(
+            f::voltage_sense::VMOTOR_DIV_TOP_OHM,
+            sense.vmotor_div_top_ohm,
+        );
+        self.set(
+            f::voltage_sense::VMOTOR_DIV_BOT_OHM,
+            sense.vmotor_div_bot_ohm,
+        );
+        self.set(
+            f::voltage_sense::VMOTOR_BIAS_TOP_OHM,
+            ext.vmotor_bias_top_ohm,
+        );
+        self.set(
+            f::voltage_sense::VMOTOR_BIAS_BOT_OHM,
+            ext.vmotor_bias_bot_ohm,
+        );
+        self.set(
+            f::voltage_sense::VMOTOR_BIAS_NOM_COUNTS,
+            ext.vmotor_bias_nom_counts,
+        );
+        self.set(f::timing::TICK_HZ, sense.tick_hz);
+        self.set(f::timing::PWM_PERIOD_TICKS, pwm_period_ticks);
+        self.set(f::timing::I_WINDOW_MIN_TICKS, sense.i_window_min_ticks);
+        self.set(f::timing::V_WINDOW_MIN_TICKS, sense.v_window_min_ticks);
     }
 
     /// Stamp the RO board facts (protocol sec 5.5), each into its CALIB
@@ -172,51 +211,47 @@ impl ControlTableCell {
     /// calib overlay.
     #[inline(never)]
     pub fn seed_calib_board(&self, board: &CalibBoard, ntc_site: NtcSite) {
-        // SAFETY: install-time, pre-IRQ, sole writer.
-        self.with_mut(|t| {
-            let c = &mut t.calib;
-            c.ntc_site.ntc_site = ntc_site as u8;
-            c.supply.rail_source_mohm = board.rail_source_mohm;
-            c.current_sense.oc_trip_ma = board.oc_trip_ma;
-            c.current_sense.oc_trip_us = board.oc_trip_us;
-            c.timing.bridge_min_ticks = board.bridge_min_ticks;
-            let dst = core::ptr::from_mut(&mut c.characterization).cast::<u16>();
-            let src = core::ptr::from_ref(&board.characterization).cast::<u16>();
-            // The opaque count keeps the copy a loop (unrolled, it is a
-            // load and a store per word); the volatile store keeps it from
-            // becoming the memcpy a struct assignment lowers to, which the
-            // no-mem gate refuses outside bringup.
-            let words = core::hint::black_box(core::mem::size_of::<CalibCharacterization>() / 2);
-            for i in 0..words {
-                // SAFETY: CalibCharacterization is repr(C) halfwords; `i` is
-                // inside both.
-                unsafe { dst.add(i).write_volatile(src.add(i).read()) };
-            }
-        });
+        // SAFETY: install-time, pre-IRQ, sole writer: nothing else
+        // touches the table while the borrow lives.
+        let c = unsafe { &mut (*self.as_ptr()).calib };
+        c.ntc_site.ntc_site = ntc_site as u8;
+        c.supply.rail_source_mohm = board.rail_source_mohm;
+        c.current_sense.oc_trip_ma = board.oc_trip_ma;
+        c.current_sense.oc_trip_us = board.oc_trip_us;
+        c.timing.bridge_min_ticks = board.bridge_min_ticks;
+        let dst = core::ptr::from_mut(&mut c.characterization).cast::<u16>();
+        let src = core::ptr::from_ref(&board.characterization).cast::<u16>();
+        // The opaque count keeps the copy a loop (unrolled, it is a
+        // load and a store per word); the volatile store keeps it from
+        // becoming the memcpy a struct assignment lowers to, which the
+        // no-mem gate refuses outside bringup.
+        let words = core::hint::black_box(core::mem::size_of::<CalibCharacterization>() / 2);
+        for i in 0..words {
+            // SAFETY: CalibCharacterization is repr(C) halfwords; `i` is
+            // inside both.
+            unsafe { dst.add(i).write_volatile(src.add(i).read()) };
+        }
     }
 
     /// Stamp the boot-measured zero-current output of the sense chain, in raw
     /// ADC counts: the seed the kernel's bias tracker starts from.
     /// Caller must be sole writer (install-time, pre-IRQ).
     pub fn seed_current_bias(&self, counts: u16) {
-        // SAFETY: install-time, pre-IRQ, sole writer.
-        self.with_mut(|t| t.telemetry.refs.current_bias_counts = counts);
+        self.set(field::telemetry::refs::CURRENT_BIAS_COUNTS, counts);
     }
 
     /// Stamp the boot-measured motor-terminal divider bias (both terminals
     /// high-impedance, driver disabled), in raw ADC counts.
     /// Caller must be sole writer (install-time, pre-IRQ).
     pub fn seed_vmotor_bias(&self, counts: u16) {
-        // SAFETY: install-time, pre-IRQ, sole writer.
-        self.with_mut(|t| t.telemetry.refs.vmotor_bias_counts = counts);
+        self.set(field::telemetry::refs::VMOTOR_BIAS_COUNTS, counts);
     }
 
     /// Stamp the boot reading of the chip's 1.2 V reference, in raw ADC
     /// counts; 0 = no reading.
     /// Caller must be sole writer (install-time, pre-IRQ).
     pub fn seed_vref(&self, counts: u16) {
-        // SAFETY: install-time, pre-IRQ, sole writer.
-        self.with_mut(|t| t.telemetry.refs.vref_raw = counts);
+        self.set(field::telemetry::refs::VREF_RAW, counts);
     }
 }
 

@@ -5,7 +5,7 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 
 [dependencies]
-control-table = { git = "https://github.com/OpenServoCore/control-table", rev = "c20d0e63322fa403359d46af45cbadf18ef9f48a" }
+control-table = { git = "https://github.com/OpenServoCore/control-table", rev = "fe1fae10518c6b1668436058f5cdc3446829cef2" }
 osc-protocol  = { git = "https://github.com/OpenServoCore/osc-protocol", rev = "a473e4f8ea44f0913588d5809262966b00e0ffb0" }
 
 [dev-dependencies]

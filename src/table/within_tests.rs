@@ -91,10 +91,20 @@ fn fused(field: u16) -> &'static [CmpRule] {
     &all[start..start + n]
 }
 
+/// The table's bytes at its own alignment, as `View::read_fixed` loads them.
+#[repr(C, align(4))]
+struct Aligned([u8; SIZE]);
+
 fn verdict(set: &[CmpRule], storage: &[u8], field: u16, value: &[u8]) -> Result<(), Error> {
-    let view = View::new(storage.as_ptr(), storage.len(), field, value);
+    let mut table = Aligned([0; SIZE]);
+    table.0.copy_from_slice(storage);
+    // SAFETY: `table` is SIZE writable bytes at the table's alignment and
+    // outlives the view.
+    let view = unsafe { View::new(table.0.as_mut_ptr(), SIZE, field, value) };
+    // SAFETY: every rule here names i32 or u8 fields of the table's layout,
+    // each one unit of its rule's width.
     set.iter()
-        .try_for_each(|r| rules::check_cmp(&view, r.addr, r.spec, r.val))
+        .try_for_each(|r| unsafe { rules::check_cmp(&view, r.addr, r.spec, r.val) })
 }
 
 fn storage_for(cfg: &[i32; 4]) -> [u8; SIZE] {
