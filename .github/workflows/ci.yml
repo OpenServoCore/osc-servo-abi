@@ -83,9 +83,9 @@ jobs:
         run: cargo build -p osc-servo-abi --release --target thumbv6m-none-eabi
 
   # `seed_calib_board` writes through a raw pointer into the shared table,
-  # and the tests borrow the table through `as_ptr`. The test that walks
-  # every bound of the i32 range rules is skipped: it runs far too long
-  # under Miri and holds no unsafe code of its own.
+  # and every table access goes through control-table's unsafe code. The
+  # test that walks every bound of the i32 range rules sweeps a narrow
+  # window under Miri.
   miri:
     name: miri
     runs-on: ubuntu-latest
@@ -97,4 +97,4 @@ jobs:
           components: miri
       - uses: Swatinem/rust-cache@v2
       - name: cargo miri test
-        run: cargo +nightly miri test -p osc-servo-abi -- --skip i32_withins_match_their_pairs_across_every_bound
+        run: cargo +nightly miri test -p osc-servo-abi

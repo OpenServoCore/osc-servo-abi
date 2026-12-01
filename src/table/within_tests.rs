@@ -26,9 +26,11 @@ const CONFIGS: [[i32; 4]; 7] = [
 
 /// Values swept on each side of every bound: a compare's verdict flips only
 /// at its bound, so agreement across each bound's window is agreement over
-/// the whole range; the stride walk checks that between the windows.
-const EDGE: i32 = 256;
-const STRIDE: usize = 65_521;
+/// the whole range; the stride walk checks that between the windows. Miri
+/// runs the same test with a narrow window and a long stride, which still
+/// crosses every bound.
+const EDGE: i32 = if cfg!(miri) { 2 } else { 256 };
+const STRIDE: usize = if cfg!(miri) { 1 << 29 } else { 65_521 };
 
 /// A table holding `cfg`. The typed `set` runs no compare rule, so an
 /// inverted or out-of-range configuration is stored as given.
