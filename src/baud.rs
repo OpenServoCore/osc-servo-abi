@@ -29,6 +29,14 @@ impl BaudRate {
     /// and the register keeps its value.
     pub const RESCUE: Self = Self::B500000;
 
+    /// Every rate, in index order: `ALL[i]` has the index `i`.
+    pub const ALL: [Self; 4] = [
+        Self::B500000,
+        Self::B1000000,
+        Self::B2000000,
+        Self::B3000000,
+    ];
+
     /// The rate index, the `baud_rate_idx` register value.
     pub const fn as_idx(self) -> u8 {
         self as u8
@@ -200,6 +208,16 @@ mod tests {
         assert_eq!(e.to_string(), "baud rate index 7 is not one of 0 to 3");
         let boxed: std::boxed::Box<dyn core::error::Error> = std::boxed::Box::new(e);
         assert!(boxed.source().is_none());
+    }
+
+    /// `ALL` lists every rate `from_idx` knows, each at its index.
+    #[test]
+    fn all_lists_the_rates_in_index_order() {
+        for (idx, rate) in BaudRate::ALL.into_iter().enumerate() {
+            assert_eq!(BaudRate::from_idx(idx as u8), Some(rate));
+            assert_eq!(rate.as_idx() as usize, idx);
+        }
+        assert_eq!(BaudRate::from_idx(BaudRate::ALL.len() as u8), None);
     }
 
     #[test]
