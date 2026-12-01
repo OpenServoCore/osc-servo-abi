@@ -2,12 +2,13 @@
 
 use control_table::RegisterFile;
 use osc_servo_abi::baud::BaudRate;
-use osc_servo_abi::table::calib::{CalibSense, CalibSenseExt};
-use osc_servo_abi::table::config::{self, ConfigDefaults, ProtectionSeed};
+use osc_servo_abi::board::{CalibSense, CalibSenseExt, ConfigDefaults, ProtectionSeed};
+use osc_servo_abi::table::config;
 use osc_servo_abi::table::{
     CALIB_BASE_ADDR, CALIB_REGION_SIZE, CONFIG_BASE_ADDR, CONFIG_REGION_SIZE, ControlTableCell,
     StallResponse, TABLE_BYTES, field,
 };
+use osc_servo_abi::units::ms_ticks;
 
 fn bytes(t: &ControlTableCell) -> [u8; TABLE_BYTES as usize] {
     let mut b = [0; TABLE_BYTES as usize];
@@ -120,7 +121,7 @@ fn seed_config_defaults_leaves_the_gains_the_cap_and_the_soft_limits_at_zero() {
         t.get(f::common::BAUD_RATE_IDX),
         BaudRate::default().as_idx()
     );
-    assert_eq!(config::DEFAULT_STALL_TIME_TICKS, config::ms_ticks(500));
+    assert_eq!(config::DEFAULT_STALL_TIME_TICKS, ms_ticks(500));
 }
 
 #[test]

@@ -95,4 +95,4 @@ The firmware fills the table at boot with the `seed_*` methods on [`ControlTable
 
 `seed_calib_board` is `unsafe`, because it borrows the table mutably for the length of the call. The others are safe.
 
-The inputs of the seeds are in the board's own units. [`config::ProtectionDefaults`] and [`calib::CalibBoard`] check a board's values with their `violation` methods, and [`config::ProtectionSeed`] converts milliamps and microseconds into counts and ticks.
+The inputs of the seeds are in the board's own units, and the [`board`](crate::board) module holds them. [`ProtectionDefaults`](crate::board::ProtectionDefaults) and [`CalibBoard`](crate::board::CalibBoard) check a board's values with their `violation` methods, and [`ProtectionSeed`](crate::board::ProtectionSeed) converts milliamps and microseconds into counts and ticks through the functions of the [`units`](crate::units) module.

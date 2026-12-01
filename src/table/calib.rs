@@ -3,8 +3,6 @@
 
 use control_table::{Block, Section};
 
-use crate::table::config::ProtectionDefaults;
-
 /// The position sensor's mechanical stops in raw ADC counts. They are the
 /// ends of the angle map ([`CalibKinematics`]) and the range a position
 /// table is checked against.
@@ -13,24 +11,6 @@ use crate::table::config::ProtectionDefaults;
 pub struct CalibPot {
     pub raw_min: u16,
     pub raw_max: u16,
-}
-
-/// The sense-chain values a host converts raw counts with, as the board
-/// states them. Divider legs are in ohms and the amplifier gain is times
-/// 1000. `vdd_mv` is the board's VDD at the chip pin, which is also the
-/// ADC's reference. `tick_hz` is the control tick rate, and the window
-/// floors are in PWM timer ticks. `seed_calib_sense` writes each one into
-/// its CALIB block.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct CalibSense {
-    pub shunt_r_mohm: u16,
-    pub shunt_gain_milli: u16,
-    pub vmotor_div_top_ohm: u16,
-    pub vmotor_div_bot_ohm: u16,
-    pub vdd_mv: u16,
-    pub tick_hz: u16,
-    pub i_window_min_ticks: u16,
-    pub v_window_min_ticks: u16,
 }
 
 /// What identification learned about the motor, in the form the firmware
@@ -96,29 +76,6 @@ pub struct CalibKinematics {
     pub gear_ratio_centi: u16,
 }
 
-/// The supply-sense and thermistor values of the board, as the board
-/// states them. They are the rail divider's legs, the NTC's pull-up, R25
-/// and beta, the nominal bias of the motor-terminal dividers, and the VDD
-/// divider that makes that bias. Current in a terminal leg moves the bias
-/// node under drive, so a host that reads one terminal alone corrects for
-/// it from these legs. The bias measured at boot is `vmotor_bias_counts`
-/// in TELEMETRY. `seed_calib_sense` writes each one into its CALIB block.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct CalibSenseExt {
-    pub vbus_div_top_ohm: u16,
-    pub vbus_div_bot_ohm: u16,
-    pub ntc_pullup_ohm: u16,
-    pub ntc_r25_ohm: u16,
-    pub ntc_beta: u16,
-    pub vmotor_bias_nom_counts: u16,
-    /// The drop from the supply connector to the rail across the input
-    /// diode at rest, in mV, so a host can estimate the supply voltage from
-    /// `vbus_raw`.
-    pub rail_drop_mv: u16,
-    pub vmotor_bias_top_ohm: u16,
-    pub vmotor_bias_bot_ohm: u16,
-}
-
 /// The constants of the winding estimate, written by a host for each servo
 /// and board.
 ///
@@ -182,62 +139,8 @@ pub struct CalibNtcSite {
     pub ntc_site: u8,
 }
 
-/// The characterization of the board's sense chain, published for hosts.
-/// The firmware reads none of it. `terminal_offset_q4` is in ADC counts,
-/// Q4. `crest_sample_ticks` and the lags are in PWM timer ticks, and the
-/// lags are Q4. A `window_scale_q15` of 0 says the board has none, and then
-/// every word is 0 ([`CalibBoard::violation`]).
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct Characterization {
-    /// The drive window's V_on / i over the 100% window's.
-    pub window_scale_q15: u16,
-    /// The driven tap difference's offset at zero current.
-    pub terminal_offset_q4: i16,
-    /// The low-side loop a braking winding closes through.
-    pub brake_loop_mohm: u16,
-    /// Where the shunt's crest sample sits in the drive window.
-    pub crest_sample_ticks: u16,
-    /// The slow-decay burst edges' lags: the shunt's and the tap's on
-    /// edges, the off edge, and the shunt's settle.
-    pub shunt_on_lag_q4: u16,
-    pub tap_on_lag_q4: u16,
-    pub off_lag_q4: u16,
-    pub shunt_settle_q4: u16,
-}
-
 /// The settle table's words in CALIB.
 pub const SETTLE_WORDS: usize = 24;
-
-/// Band width of `SettleGain`, 8 ticks.
-const SETTLE_BAND_SHIFT: u32 = 3;
-
-/// The inverse of the shunt amplifier's step response at the sample
-/// instant, by drive width. A drive window shorter than the amplifier's
-/// settling time samples the shunt short of its plateau, by a fraction
-/// that depends on the width alone. The gain restores it.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct SettleGain {
-    /// The drive width, in PWM timer ticks, that the first band starts at.
-    /// A narrower window takes the first band.
-    pub start_ticks: u16,
-    /// The gain of each 8-tick band from `start_ticks`, Q15. A window past
-    /// the last band reads at 1.0.
-    pub q15: &'static [u16],
-}
-
-impl SettleGain {
-    /// A gain of 1.0 at every width.
-    pub const UNITY: Self = Self {
-        start_ticks: 0,
-        q15: &[],
-    };
-
-    /// Returns the gain for a drive width of `drive_ticks`, Q15.
-    pub fn q15_at(&self, drive_ticks: u32) -> u32 {
-        let band = drive_ticks.saturating_sub(self.start_ticks as u32) >> SETTLE_BAND_SHIFT;
-        self.q15.get(band as usize).map_or(1 << 15, |&g| g as u32)
-    }
-}
 
 /// The board's NTC: its pull-up, R25 and beta.
 #[repr(C)]
@@ -351,102 +254,6 @@ pub struct CalibCharacterization {
     pub shunt_settle_q4: u16,
 }
 
-/// The board facts that `seed_calib_board` writes: the bridge's shortest
-/// pulse, the protection defaults CONFIG is seeded from, the settle table
-/// and the characterization. The firmware never reads them back.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct CalibBoard {
-    pub bridge_min_ticks: u16,
-    pub oc_trip_ma: u16,
-    pub oc_trip_us: u16,
-    pub rail_source_mohm: u16,
-    pub characterization: CalibCharacterization,
-}
-
-impl CalibBoard {
-    /// Makes the block from the board's values.
-    ///
-    /// # Panics
-    ///
-    /// With the rule [`Self::violation`] returns. In a `const` this fails
-    /// the build.
-    pub const fn from_board(
-        bridge_min_ticks: u16,
-        settle: &SettleGain,
-        protection: &ProtectionDefaults,
-        ch: &Characterization,
-    ) -> Self {
-        Self::assert_valid(settle, ch);
-        let mut i_settle_q15 = [0u16; SETTLE_WORDS];
-        let mut i = 0;
-        while i < settle.q15.len() && i < SETTLE_WORDS {
-            i_settle_q15[i] = settle.q15[i];
-            i += 1;
-        }
-        Self {
-            bridge_min_ticks,
-            oc_trip_ma: protection.oc_trip_ma,
-            oc_trip_us: protection.oc_trip_us,
-            rail_source_mohm: protection.rail_source_mohm,
-            characterization: CalibCharacterization {
-                i_settle_start_ticks: settle.start_ticks,
-                i_settle_q15,
-                window_scale_q15: ch.window_scale_q15,
-                terminal_offset_q4: ch.terminal_offset_q4,
-                brake_loop_mohm: ch.brake_loop_mohm,
-                crest_sample_ticks: ch.crest_sample_ticks,
-                shunt_on_lag_q4: ch.shunt_on_lag_q4,
-                tap_on_lag_q4: ch.tap_on_lag_q4,
-                off_lag_q4: ch.off_lag_q4,
-                shunt_settle_q4: ch.shunt_settle_q4,
-            },
-        }
-    }
-
-    /// Returns the rule the board's values break as CALIB words, or `None`.
-    #[must_use]
-    pub const fn violation(settle: &SettleGain, ch: &Characterization) -> Option<&'static str> {
-        if settle.q15.len() > SETTLE_WORDS {
-            return Some(
-                "Calibration: calibration.i_settle_gain.q15 must hold at most 24 bands, \
-                 CALIB's settle words",
-            );
-        }
-        let mut i = 0;
-        while i < settle.q15.len() {
-            if settle.q15[i] == 0 {
-                return Some(
-                    "Calibration: calibration.i_settle_gain.q15 must hold no 0, \
-                     which ends the table in CALIB",
-                );
-            }
-            i += 1;
-        }
-        let rest = ch.terminal_offset_q4 != 0
-            || ch.brake_loop_mohm != 0
-            || ch.crest_sample_ticks != 0
-            || ch.shunt_on_lag_q4 != 0
-            || ch.tap_on_lag_q4 != 0
-            || ch.off_lag_q4 != 0
-            || ch.shunt_settle_q4 != 0;
-        if ch.window_scale_q15 == 0 && rest {
-            return Some(
-                "Characterization: window_scale_q15 0 states no characterization, \
-                 so every word must be 0",
-            );
-        }
-        None
-    }
-
-    /// Panics with the rule [`Self::violation`] returns. In a `const` this
-    /// fails the build.
-    pub const fn assert_valid(settle: &SettleGain, ch: &Characterization) {
-        if let Some(rule) = Self::violation(settle, ch) {
-            panic!("{}", rule);
-        }
-    }
-}
-
 /// The CALIB region. A write to the calibration is always allowed and
 /// changes the live table only, until MGMT SAVE stores it (protocol
 /// sec 8.4).
@@ -472,173 +279,4 @@ pub struct CalibRegs {
     pub characterization: CalibCharacterization,
     #[ct_section(skip)]
     pub _rsvd_tail: [u8; 82],
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::table::config::TEST_PROTECTION;
-
-    const SETTLE: SettleGain = SettleGain {
-        start_ticks: 40,
-        q15: &[
-            37138, 35303, 34342, 33918, 33643, 33470, 33374, 33259, 33213, 33156, 33103, 33052,
-            33020, 32982, 32938, 32900, 32868, 32841, 32824, 32806, 32785,
-        ],
-    };
-
-    const STAGE_1: Characterization = Characterization {
-        window_scale_q15: 32975,
-        terminal_offset_q4: 38,
-        brake_loop_mohm: 301,
-        crest_sample_ticks: 31,
-        shunt_on_lag_q4: 704,
-        tap_on_lag_q4: 632,
-        off_lag_q4: 224,
-        shunt_settle_q4: 1152,
-    };
-
-    const NONE: Characterization = Characterization {
-        window_scale_q15: 0,
-        terminal_offset_q4: 0,
-        brake_loop_mohm: 0,
-        crest_sample_ticks: 0,
-        shunt_on_lag_q4: 0,
-        tap_on_lag_q4: 0,
-        off_lag_q4: 0,
-        shunt_settle_q4: 0,
-    };
-
-    fn dev(settle: &SettleGain, ch: &Characterization) -> Option<&'static str> {
-        CalibBoard::violation(settle, ch)
-    }
-
-    #[test]
-    fn the_dev_board_and_a_board_with_no_stage_1_pass() {
-        assert_eq!(dev(&SETTLE, &STAGE_1), None);
-        assert_eq!(dev(&SETTLE, &NONE), None);
-        assert_eq!(dev(&SettleGain::UNITY, &STAGE_1), None);
-        CalibBoard::assert_valid(&SETTLE, &STAGE_1);
-    }
-
-    #[test]
-    fn the_block_holds_the_boards_words_and_zeros_past_the_settle_table() {
-        let b = CalibBoard::from_board(27, &SETTLE, &TEST_PROTECTION, &STAGE_1);
-        assert_eq!(b.bridge_min_ticks, 27);
-        assert_eq!(
-            (b.oc_trip_ma, b.oc_trip_us, b.rail_source_mohm),
-            (2200, 400, 800)
-        );
-        let b = b.characterization;
-        assert_eq!(b.i_settle_start_ticks, 40);
-        assert_eq!(b.i_settle_q15[..21], *SETTLE.q15);
-        assert_eq!(b.i_settle_q15[21..], [0; 3]);
-        assert_eq!(
-            [
-                b.window_scale_q15,
-                b.terminal_offset_q4 as u16,
-                b.brake_loop_mohm,
-                b.crest_sample_ticks,
-                b.shunt_on_lag_q4,
-                b.tap_on_lag_q4,
-                b.off_lag_q4,
-                b.shunt_settle_q4,
-            ],
-            [32975, 38, 301, 31, 704, 632, 224, 1152]
-        );
-    }
-
-    #[test]
-    #[should_panic(expected = "must hold no 0")]
-    fn the_block_refuses_values_that_break_a_rule() {
-        let zero = SettleGain {
-            start_ticks: 40,
-            q15: &[37138, 0],
-        };
-        CalibBoard::from_board(27, &zero, &TEST_PROTECTION, &STAGE_1);
-    }
-
-    #[test]
-    fn the_settle_gain_reads_by_8_tick_bands_and_at_unity_past_the_table() {
-        assert_eq!(SETTLE.q15_at(0), 37138, "under the start: the first band");
-        assert_eq!(SETTLE.q15_at(40), 37138);
-        assert_eq!(SETTLE.q15_at(47), 37138);
-        assert_eq!(SETTLE.q15_at(48), 35303);
-        assert_eq!(SETTLE.q15_at(40 + 8 * 20), 32785, "the last band");
-        assert_eq!(SETTLE.q15_at(40 + 8 * 21 - 1), 32785);
-        assert_eq!(SETTLE.q15_at(40 + 8 * 21), 1 << 15, "past the table");
-        assert_eq!(SETTLE.q15_at(u32::MAX), 1 << 15);
-        assert_eq!(SettleGain::UNITY.q15_at(0), 1 << 15);
-        assert_eq!(SettleGain::UNITY.q15_at(1000), 1 << 15);
-    }
-
-    #[test]
-    fn a_settle_table_over_calibs_words_or_with_a_zero_is_refused() {
-        const LONG: [u16; SETTLE_WORDS + 1] = [32768; SETTLE_WORDS + 1];
-        let over = SettleGain {
-            start_ticks: 40,
-            q15: &LONG,
-        };
-        assert_eq!(
-            dev(&over, &STAGE_1),
-            Some(
-                "Calibration: calibration.i_settle_gain.q15 must hold at most 24 bands, \
-                 CALIB's settle words"
-            )
-        );
-        let full = SettleGain {
-            start_ticks: 40,
-            q15: &LONG[..SETTLE_WORDS],
-        };
-        assert_eq!(dev(&full, &STAGE_1), None);
-        let zero = SettleGain {
-            start_ticks: 40,
-            q15: &[37138, 0, 34342],
-        };
-        assert_eq!(
-            dev(&zero, &STAGE_1),
-            Some(
-                "Calibration: calibration.i_settle_gain.q15 must hold no 0, \
-                 which ends the table in CALIB"
-            )
-        );
-    }
-
-    #[test]
-    fn a_half_stated_characterization_is_refused() {
-        let refused = Some(
-            "Characterization: window_scale_q15 0 states no characterization, \
-             so every word must be 0",
-        );
-        assert_eq!(
-            dev(
-                &SETTLE,
-                &Characterization {
-                    window_scale_q15: 0,
-                    ..STAGE_1
-                }
-            ),
-            refused
-        );
-        assert_eq!(
-            dev(
-                &SETTLE,
-                &Characterization {
-                    terminal_offset_q4: -1,
-                    ..NONE
-                }
-            ),
-            refused
-        );
-    }
-
-    #[test]
-    #[should_panic(expected = "Characterization: window_scale_q15 0 states no characterization")]
-    fn assert_valid_panics_with_the_rule() {
-        let ch = Characterization {
-            shunt_settle_q4: 1,
-            ..NONE
-        };
-        CalibBoard::assert_valid(&SETTLE, &ch);
-    }
 }
