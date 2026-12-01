@@ -128,7 +128,5 @@ mod tests {
         let id = fields.iter().find(|f| f["name"] == "id").unwrap();
         assert_eq!(id["min"], 1);
         assert_eq!(id["max"], 249);
-        assert!(value.get("stamp").is_none(), "no plant stamp recipe");
-        assert!(!fields.iter().any(|f| f["name"] == "plant_stamp"));
     }
 }

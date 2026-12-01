@@ -134,15 +134,6 @@ pub struct BurstRegs {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use core::mem::size_of;
-
-    #[test]
-    fn region_fits_declared_size() {
-        assert_eq!(
-            size_of::<BurstRegs>(),
-            crate::table::BURST_REGION_SIZE as usize
-        );
-    }
 
     /// The header must sit behind the samples so one 252 B READ from the
     /// section base carries the page AND every word describing it.

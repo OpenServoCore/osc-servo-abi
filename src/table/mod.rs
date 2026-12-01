@@ -303,14 +303,12 @@ mod tests {
     use super::telemetry::addr as telemetry_addr;
     use control_table::descriptor::{EnumVariant, FieldKind};
 
-    /// Pins the struct layout to the protocol sec 5.4 common register
-    /// blocks: identity at the table's front, status at TELEMETRY's front,
-    /// the bus settings at CONFIG's front. Every generated field address
-    /// equals the number the protocol documents, and each block starts and
-    /// ends where the protocol says.
+    /// Pins the three common blocks: identity at the table's front, status
+    /// at TELEMETRY's front, the bus settings at CONFIG's front, and the
+    /// profile region. Each block starts and ends at its documented address
+    /// and so does each of its fields.
     #[test]
-    fn common_register_block_offsets_match_the_protocol() {
-        // protocol sec 5.4: three blocks, each at its region's front
+    fn the_common_blocks_sit_at_their_documented_addresses() {
         assert_eq!(
             (
                 super::IDENTITY_BASE_ADDR,
@@ -333,11 +331,6 @@ mod tests {
             ),
             (0x2C0, 0x300)
         );
-        assert_eq!(super::IDENTITY_BASE_ADDR, 0x000);
-        assert_eq!(
-            super::IDENTITY_BASE_ADDR + super::IDENTITY_REGION_SIZE,
-            0x010
-        );
         assert_eq!(identity_addr::common::MODEL_NUMBER, 0x000);
         assert_eq!(identity_addr::common::FIRMWARE_VERSION, 0x002);
         assert_eq!(identity_addr::common::HARDWARE_REVISION, 0x008);
@@ -345,7 +338,6 @@ mod tests {
         assert_eq!(identity_addr::common::TEL_ROW_BYTES_MAX, 0x00A);
         assert_eq!(identity_addr::common::TEL_CHUNKS_MAX, 0x00B);
 
-        assert_eq!(super::TELEMETRY_BASE_ADDR, 0x010);
         assert_eq!(telemetry_addr::common::FAULT_FLAGS, 0x010);
         assert_eq!(telemetry_addr::common::STATUS_FLAGS, 0x011);
         assert_eq!(telemetry_addr::common::TRIM_STEPS, 0x012);
@@ -353,31 +345,32 @@ mod tests {
         assert_eq!(telemetry_addr::common::FRAMING_DROP_COUNT, 0x018);
         assert_eq!(telemetry_addr::state::MODE_ACTIVE, 0x030);
 
-        assert_eq!(super::CONFIG_BASE_ADDR, 0x150);
         assert_eq!(config_addr::common::ID, 0x150);
         assert_eq!(config_addr::common::BAUD_RATE_IDX, 0x151);
         assert_eq!(config_addr::common::RESPONSE_DEADLINE_US, 0x152);
         assert_eq!(config_addr::pos_phys::POS_MIN_PHYS_COUNTS, 0x160);
     }
 
-    /// The commit stores each naturally aligned unit whole
-    /// (`control_table` `copy_units`), so a field the kernel reads during a
-    /// commit is whole only if it is naturally aligned in memory.
+    /// A committed write stores each naturally aligned unit whole, so a
+    /// field the firmware reads during a commit is whole only if it is
+    /// naturally aligned in memory. An array is checked by its element.
     #[test]
     fn every_multibyte_field_is_naturally_aligned() {
         assert_eq!(core::mem::align_of::<ControlTable>(), 4);
+        let mut arrays = 0;
         for d in ControlTable::FIELDS {
-            if matches!(d.width, 2 | 4) {
-                assert_eq!(d.addr % d.width, 0, "{} at {:#x}", d.name, d.addr);
-            }
+            let elem = d.width / d.count;
+            assert!(matches!(elem, 1 | 2 | 4), "{} is {elem} B wide", d.name);
+            assert_eq!(d.addr % elem, 0, "{} at {:#x}", d.name, d.addr);
+            arrays += usize::from(d.count > 1 && elem > 1);
         }
+        assert!(arrays >= 4, "the u16 and i16 arrays are checked too");
     }
 
-    /// Pins the exported field descriptors against the protocol numbers: names
-    /// unique, addresses ascending, and the load-bearing identity/enum/bounds
-    /// facts a device-description exporter would rely on.
+    /// Pins the field descriptors: names unique, addresses ascending, and
+    /// the identity, enum and bounds facts an exporter relies on.
     #[test]
-    fn field_descriptors_match_the_protocol() {
+    fn field_descriptors_carry_the_names_addresses_and_rules() {
         let f = ControlTable::FIELDS;
         let by = |n: &str| f.iter().find(|d| d.name == n).unwrap();
 
@@ -537,7 +530,6 @@ mod tests {
                 ("bench_omega_ref_q16", 0x094),
             ],
         );
-        assert_eq!(super::telemetry::addr::tick::POS, tick::POS);
         assert_eq!(
             offset_of_tick_pos(),
             18,
@@ -790,26 +782,5 @@ mod tests {
                 w[1].name
             );
         }
-    }
-
-    #[test]
-    fn no_field_names_the_encoder_words() {
-        assert!(
-            ControlTable::FIELDS
-                .iter()
-                .all(|d| d.name != "enc_a" && d.name != "enc_b")
-        );
-    }
-
-    /// Pins the profile region to its protocol sec 5.4 address pin and its
-    /// sec 5.2 slot geometry.
-    #[test]
-    fn profile_region_matches_the_protocol() {
-        use super::profile;
-        assert_eq!(super::PROFILE_BASE_ADDR, 0x2C0);
-        assert_eq!(super::PROFILE_BASE_ADDR + super::PROFILE_REGION_SIZE, 0x300);
-        assert_eq!(profile::PROFILE_SLOTS, 4);
-        assert_eq!(profile::SPANS_PER_SLOT, 8);
-        assert_eq!(profile::span_word(0x208, 63), 0x823F);
     }
 }

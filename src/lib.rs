@@ -10,8 +10,6 @@ pub mod models;
 pub mod pos_lut;
 pub mod table;
 pub mod tel;
-#[cfg(test)]
-mod test_support;
 pub mod version;
 
 /// The tick rate the table's tick-unit fields and defaults are stated in.

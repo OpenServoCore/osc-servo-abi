@@ -636,7 +636,6 @@ pub const fn vmotor_counts(mv: u16, div_top_ohm: u32, div_bot_ohm: u32, vdd_mv: 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::WholeTable;
 
     #[test]
     fn burst_cap_in_vcounts_follows_the_terminal_divider() {
@@ -688,10 +687,8 @@ mod tests {
     fn soft_limits_take_0_0_as_off_and_every_other_pair_by_the_rules() {
         use control_table::{Error, RegisterFile, ValidationKind};
         let t = crate::table::ControlTableCell::new();
-        t.with_table_mut(|t| {
-            t.config.pos_phys.pos_min_phys_counts = 100;
-            t.config.pos_phys.pos_max_phys_counts = 3000;
-        });
+        t.set(field::pos_phys::POS_MIN_PHYS_COUNTS, 100);
+        t.set(field::pos_phys::POS_MAX_PHYS_COUNTS, 3000);
         let write = |lo: i32, hi: i32| {
             let mut b = [0u8; 8];
             b[..4].copy_from_slice(&lo.to_le_bytes());
@@ -707,7 +704,7 @@ mod tests {
         assert_eq!(write(50, 2800), refused);
         assert_eq!(write(200, 3100), refused);
         // stops around 0: (0, 500) is a narrower travel and passes as before
-        t.with_table_mut(|t| t.config.pos_phys.pos_min_phys_counts = -100);
+        t.set(field::pos_phys::POS_MIN_PHYS_COUNTS, -100);
         assert_eq!(write(0, 500), Ok(()));
         assert_eq!(write(-50, 0), Ok(()));
         assert_eq!(write(0, 0), Ok(()), "off");
