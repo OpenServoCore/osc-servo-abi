@@ -8,7 +8,7 @@ MGMT SAVE (protocol sec 8.4) needs torque off and is nacked `access` otherwise. 
 
 MGMT FACTORY (protocol sec 8.5) needs torque off too. It erases both slots of both images, ten pages, then acks and reboots into the app. The servo comes back on its defaults, with `status_flags` bits 1 and 2 set and the position table at the identity. A wipe that fails is nacked `hardware`, and the servo does not reboot.
 
-On the CH32V006 a page erase takes 2.5 ms typical and 3.0 ms at most, and a page program 1.5 ms typical and 2.0 ms at most. A SAVE therefore stalls about 20 ms, 25 ms at most, and a FACTORY about 25 ms, 30 ms at most. A host that adds 50 ms to its usual timeout for these two covers both.
+On the CH32V006 a page erase takes 2.5 ms typical and 3.0 ms at most ([`PAGE_ERASE_US`], [`PAGE_ERASE_MAX_US`]), and a page program 1.5 ms typical and 2.0 ms at most ([`PAGE_PROGRAM_US`], [`PAGE_PROGRAM_MAX_US`]). A SAVE therefore stalls about 20 ms, 25 ms at most, and a FACTORY about 25 ms, 30 ms at most. A host that adds 50 ms to its usual timeout for these two covers both.
 
 The chip fetches no instructions while a page is erased or programmed. During the stall:
 
@@ -48,8 +48,8 @@ The fields of one read can come from different control ticks. Values that belong
 
 - The servo does not receive its own transmission. The CH32V006's UART in single-wire mode does not echo what it sends.
 - The servo samples the line from its main loop, at least once per control tick, and switches to the rescue rate once a low has stood for 300 us by its own clock. Counted from the start of the low, that is between about 350 us and 430 us with an exact clock, inside the band of protocol sec 8.1. A low that starts while the servo transmits counts from the end of its transmission.
-- The UID (protocol sec 8.2) is the CH32V006's 96-bit factory ID in its first 12 bytes, the low byte of its first word first, and 0 in the last four.
-- A CAL train (protocol sec 8.3) moves the servo's clock trim by at most 4 trim steps, and the total stays within 15 steps of the factory trim either way. `trim_steps` holds the total.
+- The UID (protocol sec 8.2) is the CH32V006's 96-bit factory ID in its first 12 bytes ([`CHIP_UID_LEN`]), the low byte of its first word first, and 0 in the last four.
+- A CAL train (protocol sec 8.3) moves the servo's clock trim by at most 4 trim steps ([`CAL_TRAIN_STEPS_MAX`]), and the total stays within 15 steps of the factory trim either way ([`CAL_TOTAL_STEPS_MAX`]). `trim_steps` holds the total.
 - The servo counts frames it drops for a bad CRC in `crc_fail_count` and for bad framing in `framing_drop_count`.
 
 # The bootloader
