@@ -15,7 +15,7 @@ pub const CAP_EXPERIMENT: u32 = 1 << 1;
 /// firmware of any servo. The firmware writes it at boot, and it is never
 /// saved.
 #[repr(C)]
-#[derive(Copy, Clone, Block)]
+#[derive(Copy, Clone, Debug, Block)]
 pub struct IdentityCommon {
     /// A [`models`](crate::models) number.
     #[ct_field(access = ro)]
@@ -43,7 +43,7 @@ pub struct IdentityCommon {
 
 /// The IDENTITY region.
 #[repr(C)]
-#[derive(Section)]
+#[derive(Debug, Section)]
 #[ct_section(
     base = crate::table::IDENTITY_BASE_ADDR,
     size = crate::table::IDENTITY_REGION_SIZE,
