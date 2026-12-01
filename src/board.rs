@@ -11,7 +11,9 @@
 
 use crate::baud::BaudRate;
 use crate::table::calib::{CalibCharacterization, SETTLE_WORDS};
-use crate::units::{current_counts, rail_fold_q8, us_ticks, us_ticks_u8, vmotor_counts};
+use crate::units::{
+    DividerTap, ShuntChain, current_counts, rail_fold_q8, us_ticks, us_ticks_u8, vmotor_counts,
+};
 
 /// What `seed_config_defaults` takes from the board. The host owns the
 /// fields after boot.
@@ -62,60 +64,43 @@ pub struct ProtectionSeed {
 }
 
 impl ProtectionSeed {
-    /// Converts `p` through a shunt of `shunt_r_mohm`, an amplifier gain of
-    /// `gain_milli` / 1000, a supply of `vdd_mv` and the motor-terminal
-    /// divider.
+    /// Converts `p` through the current sense chain `shunt` and the
+    /// motor-terminal divider `terminal`.
     ///
     /// # Panics
     ///
-    /// When `vdd_mv` is 0, or both divider legs are 0.
+    /// When `shunt.vdd_mv` or `terminal.vdd_mv` is 0, or both legs of
+    /// `terminal` are 0.
     pub const fn from_chain(
         p: &ProtectionDefaults,
-        shunt_r_mohm: u16,
-        gain_milli: u16,
-        vdd_mv: u16,
-        div_top_ohm: u32,
-        div_bot_ohm: u32,
+        shunt: &ShuntChain,
+        terminal: &DividerTap,
     ) -> Self {
         Self {
-            yield_current_counts: current_counts(
-                p.yield_current_ma,
-                shunt_r_mohm,
-                gain_milli,
-                vdd_mv,
-            ),
-            stall_release_counts: current_counts(
-                p.stall_release_ma,
-                shunt_r_mohm,
-                gain_milli,
-                vdd_mv,
-            ),
-            oc_trip_counts: current_counts(p.oc_trip_ma, shunt_r_mohm, gain_milli, vdd_mv),
+            yield_current_counts: current_counts(p.yield_current_ma, shunt),
+            stall_release_counts: current_counts(p.stall_release_ma, shunt),
+            oc_trip_counts: current_counts(p.oc_trip_ma, shunt),
             oc_trip_ticks: us_ticks_u8(p.oc_trip_us),
             thermal_tau_s: p.thermal_tau_s,
             cutoff_cc: p.cutoff_cc,
-            rail_fold_q8: rail_fold_q8(
-                p.rail_source_mohm,
-                shunt_r_mohm,
-                gain_milli,
-                vdd_mv,
-                div_top_ohm,
-                div_bot_ohm,
-            ),
+            rail_fold_q8: rail_fold_q8(p.rail_source_mohm, shunt, terminal),
             drive_polarity: p.drive_polarity,
         }
     }
 
     /// The same, through the chains as CALIB holds them.
     pub const fn from_sense(p: &ProtectionDefaults, sense: &CalibSense) -> Self {
-        Self::from_chain(
-            p,
-            sense.shunt_r_mohm,
-            sense.shunt_gain_milli,
-            sense.vdd_mv,
-            sense.vmotor_div_top_ohm as u32,
-            sense.vmotor_div_bot_ohm as u32,
-        )
+        let shunt = ShuntChain {
+            shunt_r_mohm: sense.shunt_r_mohm,
+            gain_milli: sense.shunt_gain_milli,
+            vdd_mv: sense.vdd_mv,
+        };
+        let terminal = DividerTap {
+            top_ohm: sense.vmotor_div_top_ohm as u32,
+            bot_ohm: sense.vmotor_div_bot_ohm as u32,
+            vdd_mv: sense.vdd_mv,
+        };
+        Self::from_chain(p, &shunt, &terminal)
     }
 }
 
@@ -129,33 +114,26 @@ impl ProtectionDefaults {
     #[must_use]
     pub const fn violation(
         &self,
-        shunt_r_mohm: u16,
-        gain_milli: u16,
-        vdd_mv: u16,
-        div_top_ohm: u32,
-        div_bot_ohm: u32,
+        shunt: &ShuntChain,
+        terminal: &DividerTap,
     ) -> Option<&'static str> {
-        // Ahead of the seed: a zero vdd divides by zero in `current_counts`.
-        if shunt_r_mohm == 0 {
-            return Some("ProtectionDefaults: shunt_r_mohm must be nonzero");
+        // Ahead of the seed: a zero vdd divides by zero in the conversions.
+        if shunt.shunt_r_mohm == 0 {
+            return Some("ProtectionDefaults: shunt.shunt_r_mohm must be nonzero");
         }
-        if gain_milli == 0 {
-            return Some("ProtectionDefaults: gain_milli must be nonzero");
+        if shunt.gain_milli == 0 {
+            return Some("ProtectionDefaults: shunt.gain_milli must be nonzero");
         }
-        if vdd_mv == 0 {
-            return Some("ProtectionDefaults: vdd_mv must be nonzero");
+        if shunt.vdd_mv == 0 {
+            return Some("ProtectionDefaults: shunt.vdd_mv must be nonzero");
         }
-        if div_bot_ohm == 0 {
-            return Some("ProtectionDefaults: div_bot_ohm must be nonzero");
+        if terminal.bot_ohm == 0 {
+            return Some("ProtectionDefaults: terminal.bot_ohm must be nonzero");
         }
-        let s = ProtectionSeed::from_chain(
-            self,
-            shunt_r_mohm,
-            gain_milli,
-            vdd_mv,
-            div_top_ohm,
-            div_bot_ohm,
-        );
+        if terminal.vdd_mv == 0 {
+            return Some("ProtectionDefaults: terminal.vdd_mv must be nonzero");
+        }
+        let s = ProtectionSeed::from_chain(self, shunt, terminal);
         // 0 reads as the cap, and the cap boots unset, so the trip is the
         // limit.
         if s.yield_current_counts == 0 {
@@ -195,17 +173,8 @@ impl ProtectionDefaults {
 
     /// Panics with the rule [`Self::violation`] returns. In a `const` this
     /// fails the build.
-    pub const fn assert_valid(
-        &self,
-        shunt_r_mohm: u16,
-        gain_milli: u16,
-        vdd_mv: u16,
-        div_top_ohm: u32,
-        div_bot_ohm: u32,
-    ) {
-        if let Some(rule) =
-            self.violation(shunt_r_mohm, gain_milli, vdd_mv, div_top_ohm, div_bot_ohm)
-        {
+    pub const fn assert_valid(&self, shunt: &ShuntChain, terminal: &DividerTap) {
+        if let Some(rule) = self.violation(shunt, terminal) {
             panic!("{}", rule);
         }
     }
@@ -216,22 +185,17 @@ impl ProtectionDefaults {
 /// nothing, and at the rail tap's full scale no rail reads over it, so the
 /// fold would hold the drive at 0.
 #[must_use]
-pub const fn rail_floor_violation(
-    rail_floor_mv: u16,
-    div_top_ohm: u32,
-    div_bot_ohm: u32,
-    vdd_mv: u16,
-) -> Option<&'static str> {
-    if div_bot_ohm == 0 {
-        return Some("rail_floor_violation: div_bot_ohm must be nonzero");
+pub const fn rail_floor_violation(rail_floor_mv: u16, rail: &DividerTap) -> Option<&'static str> {
+    if rail.bot_ohm == 0 {
+        return Some("rail_floor_violation: rail.bot_ohm must be nonzero");
     }
-    if vdd_mv == 0 {
-        return Some("rail_floor_violation: vdd_mv must be nonzero");
+    if rail.vdd_mv == 0 {
+        return Some("rail_floor_violation: rail.vdd_mv must be nonzero");
     }
     if rail_floor_mv == 0 {
         return Some("rail_floor_violation: rail_floor_mv must be nonzero");
     }
-    if vmotor_counts(rail_floor_mv, div_top_ohm, div_bot_ohm, vdd_mv) >= ADC_TOP_CODE {
+    if vmotor_counts(rail_floor_mv, rail) >= ADC_TOP_CODE {
         return Some(
             "rail_floor_violation: rail_floor_mv must read under the rail tap's full scale",
         );
@@ -241,13 +205,8 @@ pub const fn rail_floor_violation(
 
 /// Panics with the rule [`rail_floor_violation`] returns. In a `const` this
 /// fails the build.
-pub const fn assert_rail_floor(
-    rail_floor_mv: u16,
-    div_top_ohm: u32,
-    div_bot_ohm: u32,
-    vdd_mv: u16,
-) {
-    if let Some(rule) = rail_floor_violation(rail_floor_mv, div_top_ohm, div_bot_ohm, vdd_mv) {
+pub const fn assert_rail_floor(rail_floor_mv: u16, rail: &DividerTap) {
+    if let Some(rule) = rail_floor_violation(rail_floor_mv, rail) {
         panic!("{}", rule);
     }
 }
@@ -623,17 +582,57 @@ mod tests {
         CalibBoard::assert_valid(&SETTLE, &ch);
     }
 
+    const fn shunt(shunt_r_mohm: u16, gain_milli: u16, vdd_mv: u16) -> ShuntChain {
+        ShuntChain {
+            shunt_r_mohm,
+            gain_milli,
+            vdd_mv,
+        }
+    }
+
+    const fn tap(top_ohm: u32, bot_ohm: u32, vdd_mv: u16) -> DividerTap {
+        DividerTap {
+            top_ohm,
+            bot_ohm,
+            vdd_mv,
+        }
+    }
+
+    /// A chain of 60 mOhm, a gain of 14.884, 3300 mV and 6.4 k / 1.6 k taps.
+    const DEV_SHUNT: ShuntChain = shunt(60, 14_884, 3300);
+    const DEV_TAP: DividerTap = tap(6_400, 1_600, 3300);
+
+    /// A chain of 33 mOhm, a gain of 15, 3300 mV and 20 k / 10 k taps.
+    const CHAIN_33: (ShuntChain, DividerTap) = (shunt(33, 15_000, 3300), tap(20_000, 10_000, 3300));
+
     #[test]
     fn a_33_mohm_chain_gives_its_count_seeds() {
-        let d = ProtectionSeed::from_chain(&TEST_PROTECTION, 33, 15_000, 3300, 20_000, 10_000);
+        let d = ProtectionSeed::from_chain(&TEST_PROTECTION, &CHAIN_33.0, &CHAIN_33.1);
         assert_eq!(d.yield_current_counts, 154);
         assert_eq!(d.stall_release_counts, 55);
         assert_eq!(d.oc_trip_counts, 1352);
     }
 
-    /// A chain of 60 mOhm, a gain of 14.884, 3300 mV and 6.4 k / 1.6 k taps.
+    #[test]
+    fn the_seed_reads_the_same_chains_from_calib_sense() {
+        let sense = CalibSense {
+            shunt_r_mohm: 60,
+            shunt_gain_milli: 14_884,
+            vmotor_div_top_ohm: 6_400,
+            vmotor_div_bot_ohm: 1_600,
+            vdd_mv: 3300,
+            tick_hz: 20_000,
+            i_window_min_ticks: 0,
+            v_window_min_ticks: 0,
+        };
+        assert_eq!(
+            ProtectionSeed::from_sense(&TEST_PROTECTION, &sense),
+            ProtectionSeed::from_chain(&TEST_PROTECTION, &DEV_SHUNT, &DEV_TAP)
+        );
+    }
+
     fn dev(p: ProtectionDefaults) -> Option<&'static str> {
-        p.violation(60, 14_884, 3300, 6_400, 1_600)
+        p.violation(&DEV_SHUNT, &DEV_TAP)
     }
 
     fn with(f: fn(&mut ProtectionDefaults)) -> ProtectionDefaults {
@@ -645,7 +644,7 @@ mod tests {
     #[test]
     fn the_test_defaults_pass_every_rule() {
         assert_eq!(dev(TEST_PROTECTION), None);
-        TEST_PROTECTION.assert_valid(60, 14_884, 3300, 6_400, 1_600);
+        TEST_PROTECTION.assert_valid(&DEV_SHUNT, &DEV_TAP);
     }
 
     const UNFOLDS: Option<&str> = Some(
@@ -664,7 +663,7 @@ mod tests {
             stall_release_ma: 99,
             ..TEST_PROTECTION
         };
-        assert_eq!(p.violation(33, 15_000, 3300, 20_000, 10_000), UNFOLDS);
+        assert_eq!(p.violation(&CHAIN_33.0, &CHAIN_33.1), UNFOLDS);
     }
 
     #[test]
@@ -720,32 +719,36 @@ mod tests {
     fn a_zero_in_the_sense_chain_is_refused() {
         let p = TEST_PROTECTION;
         assert_eq!(
-            p.violation(0, 14_884, 3300, 6_400, 1_600),
-            Some("ProtectionDefaults: shunt_r_mohm must be nonzero")
+            p.violation(&shunt(0, 14_884, 3300), &DEV_TAP),
+            Some("ProtectionDefaults: shunt.shunt_r_mohm must be nonzero")
         );
         assert_eq!(
-            p.violation(60, 0, 3300, 6_400, 1_600),
-            Some("ProtectionDefaults: gain_milli must be nonzero")
+            p.violation(&shunt(60, 0, 3300), &DEV_TAP),
+            Some("ProtectionDefaults: shunt.gain_milli must be nonzero")
         );
         assert_eq!(
-            p.violation(60, 14_884, 0, 6_400, 1_600),
-            Some("ProtectionDefaults: vdd_mv must be nonzero")
+            p.violation(&shunt(60, 14_884, 0), &DEV_TAP),
+            Some("ProtectionDefaults: shunt.vdd_mv must be nonzero")
         );
         assert_eq!(
-            p.violation(60, 14_884, 3300, 6_400, 0),
-            Some("ProtectionDefaults: div_bot_ohm must be nonzero")
+            p.violation(&DEV_SHUNT, &tap(6_400, 0, 3300)),
+            Some("ProtectionDefaults: terminal.bot_ohm must be nonzero")
+        );
+        assert_eq!(
+            p.violation(&DEV_SHUNT, &tap(6_400, 1_600, 0)),
+            Some("ProtectionDefaults: terminal.vdd_mv must be nonzero")
         );
     }
 
     #[test]
     #[should_panic(expected = "ProtectionDefaults: yield_current_ma must read under oc_trip_ma")]
     fn the_protection_check_panics_with_the_rule() {
-        with(|p| p.yield_current_ma = 2200).assert_valid(60, 14_884, 3300, 6_400, 1_600);
+        with(|p| p.yield_current_ma = 2200).assert_valid(&DEV_SHUNT, &DEV_TAP);
     }
 
     #[test]
     fn a_rail_floor_the_rail_tap_cannot_read_over_is_refused() {
-        let dev = |mv| rail_floor_violation(mv, 6_400, 1_600, 3300);
+        let dev = |mv| rail_floor_violation(mv, &DEV_TAP);
         assert_eq!(dev(3500), None);
         // 16493 mV is 4094 counts at the rail tap, 16494 is the top code.
         assert_eq!(dev(16_493), None);
@@ -758,13 +761,13 @@ mod tests {
             Some("rail_floor_violation: rail_floor_mv must be nonzero")
         );
         assert_eq!(
-            rail_floor_violation(3500, 6_400, 0, 3300),
-            Some("rail_floor_violation: div_bot_ohm must be nonzero")
+            rail_floor_violation(3500, &tap(6_400, 0, 3300)),
+            Some("rail_floor_violation: rail.bot_ohm must be nonzero")
         );
         assert_eq!(
-            rail_floor_violation(3500, 6_400, 1_600, 0),
-            Some("rail_floor_violation: vdd_mv must be nonzero")
+            rail_floor_violation(3500, &tap(6_400, 1_600, 0)),
+            Some("rail_floor_violation: rail.vdd_mv must be nonzero")
         );
-        assert_rail_floor(3500, 6_400, 1_600, 3300);
+        assert_rail_floor(3500, &DEV_TAP);
     }
 }
