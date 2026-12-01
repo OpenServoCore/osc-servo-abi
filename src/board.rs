@@ -19,10 +19,15 @@ use crate::units::{
 /// fields after boot.
 #[derive(Copy, Clone, Debug, Default)]
 pub struct ConfigDefaults {
+    /// CONFIG `pos_min_phys_counts`.
     pub pos_min_phys_counts: i32,
+    /// CONFIG `pos_max_phys_counts`.
     pub pos_max_phys_counts: i32,
+    /// CONFIG `id`.
     pub id: u8,
+    /// CONFIG `baud_rate_idx`, as its rate.
     pub baud: BaudRate,
+    /// CONFIG `response_deadline_us`.
     pub response_deadline_us: u16,
 }
 
@@ -36,9 +41,11 @@ pub struct ProtectionDefaults {
     /// `stall_release_counts`, under `yield_current_ma` so a held press stays
     /// folded.
     pub stall_release_ma: u16,
+    /// The overcurrent trip, `oc_trip_counts`.
     pub oc_trip_ma: u16,
     /// The overcurrent trip window, `oc_trip_ticks`.
     pub oc_trip_us: u16,
+    /// The rotor node's time constant, `thermal_tau_s`.
     pub thermal_tau_s: u16,
     /// Deg C x100.
     pub cutoff_cc: i16,
@@ -53,13 +60,21 @@ pub struct ProtectionDefaults {
 /// math divides and the servo's chip has no divide instruction.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct ProtectionSeed {
+    /// CONFIG `yield_current_counts`.
     pub yield_current_counts: u16,
+    /// CONFIG `stall_release_counts`.
     pub stall_release_counts: u16,
+    /// CONFIG `oc_trip_counts`.
     pub oc_trip_counts: u16,
+    /// CONFIG `oc_trip_ticks`.
     pub oc_trip_ticks: u8,
+    /// CONFIG `thermal_tau_s`.
     pub thermal_tau_s: u16,
+    /// CONFIG `cutoff_cc`.
     pub cutoff_cc: i16,
+    /// CONFIG `rail_fold_q8`.
     pub rail_fold_q8: u16,
+    /// CONFIG `drive_polarity`.
     pub drive_polarity: bool,
 }
 
@@ -232,13 +247,21 @@ pub(crate) const TEST_PROTECTION: ProtectionDefaults = ProtectionDefaults {
 /// its CALIB block.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct CalibSense {
+    /// CALIB `shunt_r_mohm`.
     pub shunt_r_mohm: u16,
+    /// CALIB `shunt_gain_milli`.
     pub shunt_gain_milli: u16,
+    /// CALIB `vmotor_div_top_ohm`.
     pub vmotor_div_top_ohm: u16,
+    /// CALIB `vmotor_div_bot_ohm`.
     pub vmotor_div_bot_ohm: u16,
+    /// CALIB `vdd_mv`.
     pub vdd_mv: u16,
+    /// CALIB `tick_hz`.
     pub tick_hz: u16,
+    /// CALIB `i_window_min_ticks`.
     pub i_window_min_ticks: u16,
+    /// CALIB `v_window_min_ticks`.
     pub v_window_min_ticks: u16,
 }
 
@@ -251,17 +274,25 @@ pub struct CalibSense {
 /// in TELEMETRY. `seed_calib_sense` writes each one into its CALIB block.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct CalibSenseExt {
+    /// CALIB `vbus_div_top_ohm`.
     pub vbus_div_top_ohm: u16,
+    /// CALIB `vbus_div_bot_ohm`.
     pub vbus_div_bot_ohm: u16,
+    /// CALIB `ntc_pullup_ohm`.
     pub ntc_pullup_ohm: u16,
+    /// CALIB `ntc_r25_ohm`.
     pub ntc_r25_ohm: u16,
+    /// CALIB `ntc_beta`.
     pub ntc_beta: u16,
+    /// CALIB `vmotor_bias_nom_counts`.
     pub vmotor_bias_nom_counts: u16,
     /// The drop from the supply connector to the rail across the input
     /// diode at rest, in mV, so a host can estimate the supply voltage from
     /// `vbus_raw`.
     pub rail_drop_mv: u16,
+    /// CALIB `vmotor_bias_top_ohm`.
     pub vmotor_bias_top_ohm: u16,
+    /// CALIB `vmotor_bias_bot_ohm`.
     pub vmotor_bias_bot_ohm: u16,
 }
 
@@ -278,13 +309,17 @@ pub struct Characterization {
     pub terminal_offset_q4: i16,
     /// The low-side loop a braking winding closes through.
     pub brake_loop_mohm: u16,
-    /// Where the shunt's crest sample sits in the drive window.
+    /// When the shunt's crest sample is taken, after the crest of the PWM
+    /// counter.
     pub crest_sample_ticks: u16,
     /// The slow-decay burst edges' lags: the shunt's and the tap's on
     /// edges, the off edge, and the shunt's settle.
     pub shunt_on_lag_q4: u16,
+    /// CALIB `tap_on_lag_q4`.
     pub tap_on_lag_q4: u16,
+    /// CALIB `off_lag_q4`.
     pub off_lag_q4: u16,
+    /// CALIB `shunt_settle_q4`.
     pub shunt_settle_q4: u16,
 }
 
@@ -324,10 +359,15 @@ impl SettleGain {
 /// and the characterization. The firmware never reads them back.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct CalibBoard {
+    /// CALIB `bridge_min_ticks`.
     pub bridge_min_ticks: u16,
+    /// CALIB `oc_trip_ma`.
     pub oc_trip_ma: u16,
+    /// CALIB `oc_trip_us`.
     pub oc_trip_us: u16,
+    /// CALIB `rail_source_mohm`.
     pub rail_source_mohm: u16,
+    /// The CALIB settle table and characterization block.
     pub characterization: CalibCharacterization,
 }
 
