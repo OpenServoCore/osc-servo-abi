@@ -66,7 +66,7 @@ impl BaudRate {
 
 const _: () = assert!(BaudRate::RESCUE.as_hz() == osc_protocol::wire::RESCUE_BAUD_HZ);
 
-/// For `osc_protocol::frame::Reboot<BaudRate>`'s parse.
+/// For `osc_protocol::frame::RebootReq<BaudRate>`'s parse.
 impl TryFrom<u8> for BaudRate {
     type Error = ();
 
@@ -77,7 +77,7 @@ impl TryFrom<u8> for BaudRate {
     }
 }
 
-/// For `osc_protocol::build::mgmt_reboot` with a `Reboot<BaudRate>`.
+/// For `osc_protocol::build::mgmt_reboot` with a `RebootReq<BaudRate>`.
 impl From<BaudRate> for u8 {
     #[inline]
     fn from(rate: BaudRate) -> u8 {
@@ -90,7 +90,7 @@ mod tests {
     use super::*;
     use osc_protocol::FrameBytes;
     use osc_protocol::build::mgmt_reboot;
-    use osc_protocol::frame::{MgmtReq, Reboot};
+    use osc_protocol::frame::{MgmtReq, RebootReq as Reboot};
     use osc_protocol::wire::MgmtOp;
 
     fn fb(b: &[u8]) -> FrameBytes<'_> {

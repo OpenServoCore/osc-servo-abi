@@ -6,6 +6,6 @@ license = "MIT OR Apache-2.0"
 
 [dependencies]
 osc-servo-abi  = { path = ".." }
-control-table  = { git = "https://github.com/OpenServoCore/control-table", rev = "d62f15bc3f78c770019a6cef41e1cb10b8bca611" }
+control-table  = { git = "https://github.com/OpenServoCore/control-table", branch = "main" }
 serde          = { version = "1", features = ["derive"] }
 serde_json     = "1"
