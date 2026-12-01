@@ -436,6 +436,7 @@ impl ProtectionDefaults {
     /// Returns the rule these defaults break, or `None`. The arguments are
     /// those of [`ProtectionSeed::from_chain`]. The order rules compare the
     /// values in counts, as the firmware does.
+    #[must_use]
     pub const fn violation(
         &self,
         shunt_r_mohm: u16,
@@ -524,6 +525,7 @@ impl ProtectionDefaults {
 /// or `None`. The floor is where the rail fold reaches 0. At 0 mV it guards
 /// nothing, and at the rail tap's full scale no rail reads over it, so the
 /// fold would hold the drive at 0.
+#[must_use]
 pub const fn rail_floor_violation(
     rail_floor_mv: u16,
     div_top_ohm: u32,

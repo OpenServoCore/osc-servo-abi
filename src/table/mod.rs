@@ -106,6 +106,8 @@ pub struct ControlTable {
     pub burst: BurstRegs,
 }
 
+const _: () = assert!(TABLE_BYTES as usize == size_of::<ControlTable>());
+
 impl ControlTableCell {
     /// Writes what CONFIG holds when no saved image is loaded: the board's
     /// `defaults` and `protection`, and the `DEFAULT_*` values of

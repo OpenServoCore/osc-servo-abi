@@ -215,7 +215,7 @@ const SETTLE_BAND_SHIFT: u32 = 3;
 /// instant, by drive width. A drive window shorter than the amplifier's
 /// settling time samples the shunt short of its plateau, by a fraction
 /// that depends on the width alone. The gain restores it.
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct SettleGain {
     /// The drive width, in PWM timer ticks, that the first band starts at.
     /// A narrower window takes the first band.
@@ -401,6 +401,7 @@ impl CalibBoard {
     }
 
     /// Returns the rule the board's values break as CALIB words, or `None`.
+    #[must_use]
     pub const fn violation(
         settle: &SettleGain,
         protection: &ProtectionDefaults,

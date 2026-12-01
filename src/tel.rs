@@ -32,6 +32,7 @@ pub trait RowCheck {
     /// first one nonempty, the row at most [`ROW_BYTES_MAX`]. An empty
     /// second chunk is checked too, so its address is even and inside the
     /// table.
+    #[must_use]
     fn valid(&self) -> bool;
 }
 
