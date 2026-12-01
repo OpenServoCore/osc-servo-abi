@@ -27,7 +27,17 @@
       "addr": 4,
       "width": 4,
       "access": "ro",
-      "kind": "uint"
+      "kind": "uint",
+      "flags": [
+        {
+          "name": "TEL_ROWS",
+          "mask": 1
+        },
+        {
+          "name": "EXPERIMENT",
+          "mask": 2
+        }
+      ]
     },
     {
       "name": "hardware_revision",
@@ -55,14 +65,58 @@
       "addr": 16,
       "width": 1,
       "access": "ro",
-      "kind": "uint"
+      "kind": "uint",
+      "flags": [
+        {
+          "name": "OVER_CURRENT",
+          "mask": 1
+        },
+        {
+          "name": "OVER_TEMP",
+          "mask": 2
+        },
+        {
+          "name": "STALL",
+          "mask": 4
+        },
+        {
+          "name": "POSITION_ERROR",
+          "mask": 8
+        },
+        {
+          "name": "SENSOR",
+          "mask": 16
+        },
+        {
+          "name": "CONFIG",
+          "mask": 64
+        },
+        {
+          "name": "DEADMAN",
+          "mask": 128
+        }
+      ]
     },
     {
       "name": "status_flags",
       "addr": 17,
       "width": 1,
       "access": "ro",
-      "kind": "uint"
+      "kind": "uint",
+      "flags": [
+        {
+          "name": "UNSAVED",
+          "mask": 1
+        },
+        {
+          "name": "CONFIG_DEFAULTS",
+          "mask": 2
+        },
+        {
+          "name": "CALIB_DEFAULTS",
+          "mask": 4
+        }
+      ]
     },
     {
       "name": "trim_steps",
@@ -104,14 +158,66 @@
       "addr": 50,
       "width": 1,
       "access": "ro",
-      "kind": "uint"
+      "kind": "uint",
+      "flags": [
+        {
+          "name": "OPEN_LOOP",
+          "mask": 1
+        },
+        {
+          "name": "CURRENT",
+          "mask": 2
+        },
+        {
+          "name": "VELOCITY",
+          "mask": 4
+        },
+        {
+          "name": "POSITION",
+          "mask": 8
+        }
+      ]
     },
     {
       "name": "limit_flags",
       "addr": 51,
       "width": 1,
       "access": "ro",
-      "kind": "uint"
+      "kind": "uint",
+      "flags": [
+        {
+          "name": "CEILING",
+          "mask": 1
+        },
+        {
+          "name": "YIELD",
+          "mask": 2
+        },
+        {
+          "name": "ENDSTOP",
+          "mask": 4
+        },
+        {
+          "name": "PERMIT",
+          "mask": 8
+        },
+        {
+          "name": "SPEED",
+          "mask": 16
+        },
+        {
+          "name": "UNSET",
+          "mask": 32
+        },
+        {
+          "name": "RAIL",
+          "mask": 64
+        },
+        {
+          "name": "GOAL",
+          "mask": 128
+        }
+      ]
     },
     {
       "name": "theta_hat_q16",
@@ -167,7 +273,17 @@
       "addr": 70,
       "width": 1,
       "access": "ro",
-      "kind": "uint"
+      "kind": "uint",
+      "flags": [
+        {
+          "name": "UNSET",
+          "mask": 1
+        },
+        {
+          "name": "NTC_FAULT",
+          "mask": 2
+        }
+      ]
     },
     {
       "name": "omega_hat_src",
@@ -279,7 +395,21 @@
       "addr": 118,
       "width": 2,
       "access": "ro",
-      "kind": "uint"
+      "kind": "uint",
+      "flags": [
+        {
+          "name": "I_VALID",
+          "mask": 1
+        },
+        {
+          "name": "FAULT",
+          "mask": 2
+        },
+        {
+          "name": "V_VALID",
+          "mask": 4
+        }
+      ]
     },
     {
       "name": "sample_tick",
@@ -538,7 +668,25 @@
       "width": 1,
       "access": "rw",
       "kind": "uint",
-      "max": 15
+      "max": 15,
+      "flags": [
+        {
+          "name": "VMOTOR_A",
+          "mask": 1
+        },
+        {
+          "name": "VMOTOR_B",
+          "mask": 2
+        },
+        {
+          "name": "VBUS",
+          "mask": 4
+        },
+        {
+          "name": "INTERLEAVE",
+          "mask": 8
+        }
+      ]
     },
     {
       "name": "bench_lamp_ticks",
@@ -1364,7 +1512,25 @@
       "addr": 1020,
       "width": 1,
       "access": "ro",
-      "kind": "uint"
+      "kind": "uint",
+      "flags": [
+        {
+          "name": "VMOTOR_A",
+          "mask": 1
+        },
+        {
+          "name": "VMOTOR_B",
+          "mask": 2
+        },
+        {
+          "name": "VBUS",
+          "mask": 4
+        },
+        {
+          "name": "INTERLEAVE",
+          "mask": 8
+        }
+      ]
     },
     {
       "name": "burst_frame_len",

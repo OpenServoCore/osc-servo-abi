@@ -13,7 +13,7 @@ A descriptor lists every field of one layout, so a tool in another language can 
 | `generator` | The command that wrote the file. |
 | `fields` | Every field, in address order. |
 
-A field has a `name`, its `addr`, its `width` in bytes, its `access` (`ro` or `rw`) and its `kind`. The kind is `uint`, `int`, `bool`, `enum` or `bytes`. Every array is `bytes`, whatever its elements are. A field with a rule against a fixed bound has `min`, `max` or both. A rule against another field is not in the descriptor. An `enum` field has `variants`, each with a `name` and a `value`. Two fields are enums in this crate and integers in the 0.2 file. `fault_code` takes the values of [`FaultCode`](crate::table::telemetry::FaultCode), and `baud_rate_idx` takes the values of [`BaudRate`](crate::baud::BaudRate).
+A field has a `name`, its `addr`, its `width` in bytes, its `access` (`ro` or `rw`) and its `kind`. The kind is `uint`, `int`, `bool`, `enum` or `bytes`. Every array is `bytes`, whatever its elements are. A field with a rule against a fixed bound has `min`, `max` or both. A rule against another field is not in the descriptor. An `enum` field has `variants`, each with a `name` and a `value`. Two fields are enums in this crate and integers in the 0.2 file. `fault_code` takes the values of [`FaultCode`](crate::table::telemetry::FaultCode), and `baud_rate_idx` takes the values of [`BaudRate`](crate::baud::BaudRate). A field that holds a set of flags is a `uint` with `flags`, each with a `name` and the `mask` of its bits. A reader that does not know the key can skip it and read the field as a number.
 
 # Picking a descriptor
 

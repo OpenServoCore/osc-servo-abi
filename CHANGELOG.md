@@ -14,5 +14,5 @@ The first release. It describes table layout 0.2.
 - `version`: `pack_version` and `unpack_version`. `pack_version` panics on a part that does not fit its bits, so a `const` version that does not fit fails the build.
 - `adc` and `pos_lut`: the ADC code domain and the position table's grid.
 - `descriptors`: the JSON descriptors of layouts 0.1 and 0.2, and `descriptors::ALL`.
-- The `table-export` tool, which writes the descriptor of the current layout. `fault_code` and `baud_rate_idx` are enum fields in Rust and integers in the 0.2 descriptor. Their values are listed under `FaultCode` and `BaudRate`.
+- The `table-export` tool, which writes the descriptor of the current layout. `fault_code` and `baud_rate_idx` are enum fields in Rust and integers in the 0.2 descriptor. Their values are listed under `FaultCode` and `BaudRate`. A flags field is a `uint` that lists its named bits under `flags`.
 - The guide, in the `docs` folder, with the device facts the protocol leaves to each device.
