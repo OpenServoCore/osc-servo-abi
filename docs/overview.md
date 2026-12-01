@@ -10,7 +10,7 @@ The crate is `no_std` and has no feature flags. It builds on stable Rust, from t
 |---|---|
 | [`table`] | [`table::ControlTable`], its regions and blocks, the generated `addr` and `field` modules, the defaults CONFIG boots with and the methods the firmware seeds the table with at boot |
 | [`board`] | the board's inputs to the boot seeds and the rules they are checked with |
-| [`units`] | the conversions from milliamps, millivolts and times into the table's counts and ticks |
+| [`units`] | the conversions from milliamps, millivolts and times into the table's counts and ticks, the copper slope `r_q12` is stated on, and the encoding of the heat nodes' time constants |
 | [`baud`] | the four bus rates the servo offers |
 | [`tel`] | the servo's limits on a TEL burst and the check a row has to pass |
 | [`models`] | the model numbers the identity block reports |
