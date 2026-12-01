@@ -19,10 +19,24 @@
 //!
 //! Owners go through `get`/`set` on the storage cell, one whole field per
 //! load or store, and never form `&T` into the shared table.
+//!
+//! Three common register blocks (protocol sec 5.4) sit at their regions'
+//! fronts: identity `0x000..0x010`, TELEMETRY-COMMON `0x010..0x030` and
+//! CONFIG-COMMON `0x150..0x160`, the registers every node carries at fixed
+//! addresses so model-agnostic tooling works on any node. Extension fills
+//! their reserved slots, announced by `capability_flags` bits. A write over
+//! `id` or `baud_rate_idx` applies after its reply. The identity block alone
+//! keeps its address across firmware versions, so a host of any version
+//! names the firmware of any servo from it.
+//!
+//! The layout is named by [`LAYOUT_MAJOR`] and [`LAYOUT_MINOR`], the
+//! firmware's major.minor: MAJOR bumps on a breaking table change (a field
+//! moved, removed, retyped, or its access changed), MINOR on an additive
+//! one, and PATCH leaves the table untouched. While MAJOR is 0 a minor is a
+//! whole layout, which may move any field, the common blocks included.
 
 pub mod burst;
 pub mod calib;
-pub mod common;
 pub mod config;
 pub mod control;
 pub mod hooks;
@@ -67,6 +81,25 @@ pub const CONFIG_BASE_ADDR: u16 = 0x150;
 pub const CALIB_BASE_ADDR: u16 = 0x1C0;
 pub const PROFILE_BASE_ADDR: u16 = 0x2C0;
 pub const BURST_BASE_ADDR: u16 = 0x300;
+
+/// The layout this crate describes (protocol sec 5.4, Versioning): while
+/// the major is 0 every block sits where this minor puts it, so a host
+/// takes a servo of this minor only (the identity block alone is at the
+/// same place on every version).
+pub const LAYOUT_MAJOR: u8 = 0;
+/// See [`LAYOUT_MAJOR`].
+pub const LAYOUT_MINOR: u8 = 2;
+
+/// The table's bytes: an address, a chunk or a span lies in
+/// `[0, TABLE_BYTES)`.
+pub const TABLE_BYTES: u16 = 1024;
+
+/// Exclusive end of TELEMETRY-COMMON (protocol sec 5.4); model-specific
+/// telemetry follows.
+pub const TELEMETRY_COMMON_END: u16 = TELEMETRY_BASE_ADDR + TelemetryCommon::CT_SIZE;
+/// Exclusive end of CONFIG-COMMON (protocol sec 5.4); model-specific config
+/// follows.
+pub const CONFIG_COMMON_END: u16 = CONFIG_BASE_ADDR + ConfigCommon::CT_SIZE;
 
 /// The saved run: CONFIG, CALIB and PROFILE, adjacent in that order.
 pub const SAVED_START: u16 = CONFIG_BASE_ADDR;
@@ -207,12 +240,16 @@ impl ControlTableCell {
     }
 
     /// Stamp the RO board facts (protocol sec 5.5), each into its CALIB
-    /// block. Caller must be sole writer (install-time, pre-IRQ), after the
-    /// calib overlay.
+    /// block, after the calib overlay.
+    ///
+    /// # Safety
+    ///
+    /// It forms a `&mut` into the shared table: call it only before
+    /// interrupts are on, while no other context can touch the table.
     #[inline(never)]
-    pub fn seed_calib_board(&self, board: &CalibBoard, ntc_site: NtcSite) {
-        // SAFETY: install-time, pre-IRQ, sole writer: nothing else
-        // touches the table while the borrow lives.
+    pub unsafe fn seed_calib_board(&self, board: &CalibBoard, ntc_site: NtcSite) {
+        // SAFETY: the caller's contract: nothing else touches the table
+        // while the borrow lives.
         let c = unsafe { &mut (*self.as_ptr()).calib };
         c.ntc_site.ntc_site = ntc_site as u8;
         c.supply.rail_source_mohm = board.rail_source_mohm;
@@ -263,80 +300,64 @@ mod tests {
     use super::ControlTable;
     use super::config::addr as config_addr;
     use super::identity::addr as identity_addr;
-    use super::common as table;
     use super::telemetry::addr as telemetry_addr;
     use control_table::descriptor::{EnumVariant, FieldKind};
 
     /// Pins the struct layout to the protocol sec 5.4 common register
     /// blocks: identity at the table's front, status at TELEMETRY's front,
     /// the bus settings at CONFIG's front. Every generated field address
-    /// equals its protocol const, and each block starts and ends where the
-    /// protocol says.
+    /// equals the number the protocol documents, and each block starts and
+    /// ends where the protocol says.
     #[test]
     fn common_register_block_offsets_match_the_protocol() {
         // protocol sec 5.4: three blocks, each at its region's front
-        assert_eq!((table::IDENTITY_START, table::IDENTITY_END), (0x000, 0x010));
         assert_eq!(
-            (table::TELEMETRY_COMMON_START, table::TELEMETRY_COMMON_END),
+            (
+                super::IDENTITY_BASE_ADDR,
+                super::IDENTITY_BASE_ADDR + super::IDENTITY_REGION_SIZE
+            ),
+            (0x000, 0x010)
+        );
+        assert_eq!(
+            (super::TELEMETRY_BASE_ADDR, super::TELEMETRY_COMMON_END),
             (0x010, 0x030)
         );
         assert_eq!(
-            (table::CONFIG_COMMON_START, table::CONFIG_COMMON_END),
+            (super::CONFIG_BASE_ADDR, super::CONFIG_COMMON_END),
             (0x150, 0x160)
         );
-        assert_eq!((table::PROFILE_START, table::PROFILE_END), (0x2C0, 0x300));
-        assert_eq!(super::IDENTITY_BASE_ADDR, table::IDENTITY_START);
+        assert_eq!(
+            (
+                super::PROFILE_BASE_ADDR,
+                super::PROFILE_BASE_ADDR + super::PROFILE_REGION_SIZE
+            ),
+            (0x2C0, 0x300)
+        );
+        assert_eq!(super::IDENTITY_BASE_ADDR, 0x000);
         assert_eq!(
             super::IDENTITY_BASE_ADDR + super::IDENTITY_REGION_SIZE,
-            table::IDENTITY_END
+            0x010
         );
-        assert_eq!(identity_addr::common::MODEL_NUMBER, table::MODEL_NUMBER);
-        assert_eq!(
-            identity_addr::common::FIRMWARE_VERSION,
-            table::FIRMWARE_VERSION
-        );
-        assert_eq!(
-            identity_addr::common::HARDWARE_REVISION,
-            table::HARDWARE_REVISION
-        );
-        assert_eq!(
-            identity_addr::common::CAPABILITY_FLAGS,
-            table::CAPABILITY_FLAGS
-        );
-        assert_eq!(
-            identity_addr::common::TEL_ROW_BYTES_MAX,
-            table::TEL_ROW_BYTES_MAX
-        );
-        assert_eq!(identity_addr::common::TEL_CHUNKS_MAX, table::TEL_CHUNKS_MAX);
+        assert_eq!(identity_addr::common::MODEL_NUMBER, 0x000);
+        assert_eq!(identity_addr::common::FIRMWARE_VERSION, 0x002);
+        assert_eq!(identity_addr::common::HARDWARE_REVISION, 0x008);
+        assert_eq!(identity_addr::common::CAPABILITY_FLAGS, 0x004);
+        assert_eq!(identity_addr::common::TEL_ROW_BYTES_MAX, 0x00A);
+        assert_eq!(identity_addr::common::TEL_CHUNKS_MAX, 0x00B);
 
-        assert_eq!(super::TELEMETRY_BASE_ADDR, table::TELEMETRY_COMMON_START);
-        assert_eq!(telemetry_addr::common::FAULT_FLAGS, table::FAULT_FLAGS);
-        assert_eq!(telemetry_addr::common::STATUS_FLAGS, table::STATUS_FLAGS);
-        assert_eq!(telemetry_addr::common::TRIM_STEPS, table::TRIM_STEPS);
-        assert_eq!(
-            telemetry_addr::common::CRC_FAIL_COUNT,
-            table::CRC_FAIL_COUNT
-        );
-        assert_eq!(
-            telemetry_addr::common::FRAMING_DROP_COUNT,
-            table::FRAMING_DROP_COUNT
-        );
-        assert_eq!(
-            telemetry_addr::state::MODE_ACTIVE,
-            table::TELEMETRY_COMMON_END
-        );
+        assert_eq!(super::TELEMETRY_BASE_ADDR, 0x010);
+        assert_eq!(telemetry_addr::common::FAULT_FLAGS, 0x010);
+        assert_eq!(telemetry_addr::common::STATUS_FLAGS, 0x011);
+        assert_eq!(telemetry_addr::common::TRIM_STEPS, 0x012);
+        assert_eq!(telemetry_addr::common::CRC_FAIL_COUNT, 0x014);
+        assert_eq!(telemetry_addr::common::FRAMING_DROP_COUNT, 0x018);
+        assert_eq!(telemetry_addr::state::MODE_ACTIVE, 0x030);
 
-        assert_eq!(super::CONFIG_BASE_ADDR, table::CONFIG_COMMON_START);
-        assert_eq!(config_addr::common::ID, table::ID);
-        assert_eq!(config_addr::common::BAUD_RATE_IDX, table::BAUD_RATE_IDX);
-        assert_eq!(
-            config_addr::common::RESPONSE_DEADLINE_US,
-            table::RESPONSE_DEADLINE_US
-        );
-        assert_eq!(
-            config_addr::pos_phys::POS_MIN_PHYS_COUNTS,
-            table::CONFIG_COMMON_END
-        );
+        assert_eq!(super::CONFIG_BASE_ADDR, 0x150);
+        assert_eq!(config_addr::common::ID, 0x150);
+        assert_eq!(config_addr::common::BAUD_RATE_IDX, 0x151);
+        assert_eq!(config_addr::common::RESPONSE_DEADLINE_US, 0x152);
+        assert_eq!(config_addr::pos_phys::POS_MIN_PHYS_COUNTS, 0x160);
     }
 
     /// The commit stores each naturally aligned unit whole
@@ -352,7 +373,7 @@ mod tests {
         }
     }
 
-    /// Pins the exported field descriptors against the protocol consts: names
+    /// Pins the exported field descriptors against the protocol numbers: names
     /// unique, addresses ascending, and the load-bearing identity/enum/bounds
     /// facts a device-description exporter would rely on.
     #[test]
@@ -377,14 +398,14 @@ mod tests {
         }
 
         let id = by("id");
-        assert_eq!(id.addr, table::ID);
+        assert_eq!(id.addr, 0x150);
         assert_eq!(id.width, 1);
         assert!(id.writable);
         assert_eq!(id.min, Some(1));
         assert_eq!(id.max, Some(249));
 
         let model = by("model_number");
-        assert_eq!(model.addr, table::MODEL_NUMBER);
+        assert_eq!(model.addr, 0x000);
         assert_eq!(model.width, 2);
         assert!(!model.writable);
         assert_eq!(model.kind, FieldKind::UInt);
@@ -782,17 +803,11 @@ mod tests {
     #[test]
     fn profile_region_matches_the_protocol() {
         use super::profile;
-        assert_eq!(super::PROFILE_BASE_ADDR, table::PROFILE_START);
-        assert_eq!(
-            super::PROFILE_BASE_ADDR + super::PROFILE_REGION_SIZE,
-            table::PROFILE_END
-        );
-        assert_eq!(profile::PROFILE_SLOTS, table::PROFILE_SLOTS);
-        assert_eq!(profile::SPANS_PER_SLOT, table::PROFILE_SPANS_PER_SLOT);
-        assert_eq!(
-            profile::span_word(0x208, 63),
-            table::profile_span_word(0x208, 63)
-        );
+        assert_eq!(super::PROFILE_BASE_ADDR, 0x2C0);
+        assert_eq!(super::PROFILE_BASE_ADDR + super::PROFILE_REGION_SIZE, 0x300);
+        assert_eq!(profile::PROFILE_SLOTS, 4);
+        assert_eq!(profile::SPANS_PER_SLOT, 8);
+        assert_eq!(profile::span_word(0x208, 63), 0x823F);
     }
 
     /// The validate walk starts each rule array at its chunk's `*_FROM` entry
@@ -804,7 +819,7 @@ mod tests {
         use control_table::RegisterMap;
         use control_table::map::for_each_rule;
         use heapless::Vec;
-        type C = crate::table::ControlTableCell;
+        type C = super::ControlTableCell;
         let allowed = <C as RegisterMap>::ALLOWED_RULES;
         let cmp = <C as RegisterMap>::CMP_RULES;
         assert!(!allowed.is_empty() && !cmp.is_empty());

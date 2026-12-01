@@ -1,4 +1,4 @@
-//! Model-number registry (protocol sec 5.4). A model number is class-structured:
+//! Model-number registry. A model number is class-structured:
 //! the high byte is the device class, the low byte the model within that class.
 //! It keys a table-ABI family; 0x0000 is reserved unassigned - what unseeded
 //! or dev firmware reports. Low byte 0x00 is likewise unassigned within a class,

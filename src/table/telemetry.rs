@@ -1,5 +1,19 @@
 use control_table::{Block, Section};
 
+/// `status_flags` bit 0: unsaved, a persisted byte (CONFIG, PROFILE,
+/// CALIB or the position table) modified since boot or the last SAVE.
+pub const STATUS_FLAG_UNSAVED: u8 = 1 << 0;
+/// `status_flags` bit 1: boot loaded no CONFIG image (blank, unreadable
+/// or of another layout), so the board's defaults run.
+pub const STATUS_FLAG_CONFIG_DEFAULTS: u8 = 1 << 1;
+/// `status_flags` bit 2: boot loaded no CALIB image, so the class
+/// defaults and the identity position table run.
+pub const STATUS_FLAG_CALIB_DEFAULTS: u8 = 1 << 2;
+/// The bits a successful SAVE clears: the table in RAM is now the one
+/// stored and the one the next boot loads.
+pub const STATUS_SAVE_CLEARS: u8 =
+    STATUS_FLAG_UNSAVED | STATUS_FLAG_CONFIG_DEFAULTS | STATUS_FLAG_CALIB_DEFAULTS;
+
 /// protocol sec 5.4 TELEMETRY-COMMON block, at the region front. Counters:
 /// host can Write zero to clear (bench instrumentation); the chip publishes
 /// deltas via raw pointer, bypassing the regmap, so a concurrent host clear +
@@ -13,7 +27,7 @@ pub struct TelemetryCommon {
     /// The sec 5.3 alarm register -- ALERT's read target.
     #[ct_field(access = ro)]
     pub fault_flags: u8,
-    /// sec 5.4 / 9.4, `crate::table::common::STATUS_FLAG_*`. Bit 0 unsaved:
+    /// sec 5.4 / 9.4, the `STATUS_FLAG_*` bits. Bit 0 unsaved:
     /// set when a committed write lands in CONFIG, CALIB or PROFILE or a
     /// position table STORE or COMMIT runs. Bits 1 and 2: boot loaded no
     /// CONFIG, no CALIB image, and defaults run. A successful SAVE clears

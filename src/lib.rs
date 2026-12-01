@@ -4,9 +4,11 @@
 #![no_std]
 
 pub mod adc;
+pub mod baud;
 pub mod models;
 pub mod pos_lut;
 pub mod table;
+pub mod tel;
 #[cfg(test)]
 mod test_support;
 pub mod version;

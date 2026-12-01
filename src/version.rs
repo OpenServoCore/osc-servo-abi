@@ -1,4 +1,4 @@
-//! `firmware_version` encoding (sec 5.4): semver packed 5.5.6 into a u16,
+//! `firmware_version` encoding: semver packed 5.5.6 into a u16,
 //! the tinyboot-protocol layout, so the table register and the bootloader's
 //! Info report are one number.
 

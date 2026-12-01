@@ -6,13 +6,13 @@ use control_table::map::View;
 use control_table::rules::{self, CmpRule, OP_GE, OP_GT, OP_IN, OP_LE, OP_LT, SPEC_RHS_REG};
 use control_table::{Error, RegisterMap};
 
+use super::config::GOAL_LIM_COUNTS;
 use super::config::addr::common::ID;
 use super::config::addr::pos_phys::{POS_MAX_PHYS_COUNTS, POS_MIN_PHYS_COUNTS};
 use super::config::addr::pos_soft::{POS_MAX_SOFT_COUNTS, POS_MIN_SOFT_COUNTS};
 use super::control::addr::lifecycle::GOAL_POSITION;
-use crate::table::config::GOAL_LIM_COUNTS;
 
-type C = crate::table::ControlTableCell;
+type C = super::ControlTableCell;
 const SIZE: usize = <C as RegisterMap>::SIZE;
 
 const fn imm(addr: u16, width: u8, signed: bool, op: u8, v: i32) -> CmpRule {

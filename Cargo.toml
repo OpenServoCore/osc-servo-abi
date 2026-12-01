@@ -1,12 +1,13 @@
 [package]
 name    = "osc-servo-abi"
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
+rust-version = "1.92"
 
 [dependencies]
+osc-protocol  = { git = "https://github.com/OpenServoCore/osc-protocol", rev = "a0e598c326737765fc66ac2b13e675e7efb49690" }
 control-table = { git = "https://github.com/OpenServoCore/control-table", rev = "fe1fae10518c6b1668436058f5cdc3446829cef2" }
-osc-protocol  = { git = "https://github.com/OpenServoCore/osc-protocol", rev = "a473e4f8ea44f0913588d5809262966b00e0ffb0" }
 
 [dev-dependencies]
 heapless = "0.9"

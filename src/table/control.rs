@@ -117,7 +117,7 @@ pub struct ControlPosLut {
 /// the count, so one WRITE sets the row and arms. A row is chunk 0 and,
 /// when `tel_chunk1_len` is nonzero, chunk 1 behind it, each copied whole at
 /// its table layout. The chunks carry no rules: the arm admits a row
-/// (`tel::Chunks::valid`) at `tel::BAUD` only and disarms otherwise.
+/// (`tel::RowCheck`) at `tel::BAUD` only and disarms otherwise.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 #[ct_block(hooks = crate::table::hooks::ControlTableHookEvents)]

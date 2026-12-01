@@ -33,6 +33,17 @@ pub const fn span_of(word: u16) -> Option<(u16, u16)> {
     Some((word >> 6, count))
 }
 
+/// Split a packed span word back into `(addr, count)`, a disabled word
+/// included.
+pub const fn span_split(word: u16) -> (u16, u8) {
+    (word >> 6, (word & 0x3F) as u8)
+}
+
+/// Table byte address of `slot`'s first span word.
+pub const fn slot_addr(slot: u8) -> u16 {
+    crate::table::PROFILE_BASE_ADDR + slot as u16 * (SPANS_PER_SLOT as u16 * 2)
+}
+
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct ProfileSlots {
@@ -83,5 +94,18 @@ mod tests {
         assert!(r.slot_words(0).is_some());
         assert!(r.slot_words(PROFILE_SLOTS - 1).is_some());
         assert!(r.slot_words(PROFILE_SLOTS).is_none());
+    }
+
+    #[test]
+    fn profile_span_word_round_trips() {
+        assert_eq!(span_split(span_word(0x208, 63)), (0x208, 63));
+        assert_eq!(span_split(span_word(1023, 1)), (1023, 1));
+        assert_eq!(span_split(span_word(0x200, 0)), (0x200, 0));
+    }
+
+    #[test]
+    fn profile_slots_tile_the_region_exactly() {
+        assert_eq!(slot_addr(0), 0x2C0);
+        assert_eq!(slot_addr(PROFILE_SLOTS), 0x300);
     }
 }

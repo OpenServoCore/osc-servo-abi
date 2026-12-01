@@ -1,5 +1,7 @@
 use control_table::{Block, Enum, Section};
 
+use crate::table::calib::CalibSense;
+
 /// Whole-count goal bound: the soft limits' table rule. The kernel's
 /// trajectory guard implies it and asserts so.
 pub const GOAL_LIM_COUNTS: i32 = 1 << 13;
@@ -8,13 +10,15 @@ pub const GOAL_LIM_COUNTS: i32 = 1 << 13;
 /// `speed_ceiling_cps`, and through it on `velocity_limit_cps`.
 pub const VEL_CAP_CPS: u16 = 32767;
 
-use crate::table::calib::CalibSense;
+// The table field below stays a raw index: the `Enum` derive impls a
+// control-table trait, orphan-rule-bound to whichever crate defines the type.
+pub use crate::baud::BaudRate;
 
-// Wire vocabulary, hoisted to the foundation crate so the host column can
-// name it (grid law 2). The table field below stays a raw index because the
-// `Enum` derive impls a control-table trait -- orphan-rule-bound to whichever
-// crate defines the type.
-pub use osc_protocol::wire::{BaudRate, DEFAULT_RESPONSE_DEADLINE_US};
+/// Default response deadline: chain reclaim + host timeout, not a
+/// reply-time prescription. Covers a servo's turnaround and the pauses
+/// inside its reply while its control loop runs at a higher priority than
+/// the bus, up to the published capacity.
+pub const DEFAULT_RESPONSE_DEADLINE_US: u16 = 1000;
 
 /// Stall policy: Fault latches STALL; Yield folds the current limit.
 /// `repr(u8)`; constructing from an unlisted discriminant is UB, so
@@ -204,12 +208,6 @@ pub const DEFAULT_STALL_TIME_TICKS: u32 = ms_ticks(500);
 /// tau_d noise floor. A copy of the limit tripped the first free run under
 /// a low limit.
 pub const STALL_TAU_TRIP_OFF: u16 = u16::MAX;
-// Applied volts (duty x rail) a shunt-burst step may drive. A burst runs
-// past the current limit on purpose, so what bounds its load on the teeth is
-// the impulse the rotor takes in one half window: class-absolute, not a
-// multiple of the user's limit. Reaches the chip in vcounts through
-// `vmotor_counts`.
-pub const BURST_MAX_MV: u16 = 3200;
 
 /// The winding estimate's cutoff and the two heat nodes' leaks:
 /// `thermal_tau2_s` in seconds to the nearest octave of the SLOW period
@@ -643,7 +641,7 @@ mod tests {
 
     #[test]
     fn burst_cap_in_vcounts_follows_the_terminal_divider() {
-        assert_eq!(vmotor_counts(BURST_MAX_MV, 6_400, 1_600, 3300), 794);
+        assert_eq!(vmotor_counts(3200, 6_400, 1_600, 3300), 794);
         assert_eq!(vmotor_counts(0, 6_400, 1_600, 3300), 0);
         assert_eq!(vmotor_counts(u16::MAX, 0, 1, 1), u16::MAX);
     }
