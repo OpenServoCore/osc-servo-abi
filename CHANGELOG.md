@@ -13,3 +13,4 @@ The first release. It describes table layout 0.2.
 - `adc` and `pos_lut`: the ADC code domain and the position table's grid.
 - `descriptors`: the JSON descriptors of layouts 0.1 and 0.2, and `descriptors::ALL`.
 - The `table-export` tool, which writes the descriptor of the current layout.
+- The guide, in the `docs` folder.

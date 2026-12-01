@@ -1,6 +1,4 @@
-//! What an OpenServoCore servo is as seen from its bus: the control table's
-//! layout, field rules and seeds, the constants those rules are stated in,
-//! and the values its identity registers carry.
+#![doc = include_str!("../docs/overview.md")]
 #![no_std]
 
 pub mod adc;
@@ -12,5 +10,12 @@ pub mod table;
 pub mod tel;
 pub mod version;
 
-/// The tick rate the table's tick-unit fields and defaults are stated in.
+/// The servo's control tick rate in Hz. The table's times in control ticks
+/// and the defaults in ticks are stated at this rate. A host reads the rate
+/// of a servo from CALIB `tick_hz`.
 pub const TICK_HZ: u32 = 20_000;
+
+// The README's example is checked as a doctest.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
