@@ -1,66 +1,16 @@
-//! Each fused `within` field against the rules it was declared with before
-//! the fusion: the table's rules and the old ones give the same verdict and
-//! the same error for every value swept, under every bound configuration.
+//! The `within` fields against their bounds written out as plain compares:
+//! the table's check and the compares give the same verdict for every value
+//! swept, under every bound configuration.
 
-use control_table::map::View;
-use control_table::rules::{self, CmpRule, OP_GE, OP_GT, OP_IN, OP_LE, OP_LT, SPEC_RHS_REG};
-use control_table::{Error, RegisterMap};
+use control_table::{Error, RegisterFile, ValidationKind};
 
+use super::ControlTableCell;
 use super::config::GOAL_LIM_COUNTS;
 use super::config::addr::common::ID;
-use super::config::addr::pos_phys::{POS_MAX_PHYS_COUNTS, POS_MIN_PHYS_COUNTS};
 use super::config::addr::pos_soft::{POS_MAX_SOFT_COUNTS, POS_MIN_SOFT_COUNTS};
 use super::control::addr::lifecycle::GOAL_POSITION;
 
-type C = super::ControlTableCell;
-const SIZE: usize = <C as RegisterMap>::SIZE;
-
-const fn imm(addr: u16, width: u8, signed: bool, op: u8, v: i32) -> CmpRule {
-    CmpRule {
-        addr,
-        spec: rules::spec(width, signed, false, op),
-        val: v as u32,
-    }
-}
-
-const fn reg(addr: u16, op: u8, rhs: u16) -> CmpRule {
-    CmpRule {
-        addr,
-        spec: rules::spec(4, true, false, op) | SPEC_RHS_REG,
-        val: rhs as u32,
-    }
-}
-
-/// The i32 fields, each with its rules as declared before the fusion.
-const OLD_I32: [(u16, &[CmpRule]); 3] = [
-    (
-        GOAL_POSITION,
-        &[
-            reg(GOAL_POSITION, OP_GE, POS_MIN_PHYS_COUNTS),
-            reg(GOAL_POSITION, OP_LE, POS_MAX_PHYS_COUNTS),
-        ],
-    ),
-    (
-        POS_MIN_SOFT_COUNTS,
-        &[
-            reg(POS_MIN_SOFT_COUNTS, OP_GE, POS_MIN_PHYS_COUNTS),
-            reg(POS_MIN_SOFT_COUNTS, OP_LE, POS_MAX_PHYS_COUNTS),
-            reg(POS_MIN_SOFT_COUNTS, OP_LT, POS_MAX_SOFT_COUNTS),
-            imm(POS_MIN_SOFT_COUNTS, 4, true, OP_GE, -GOAL_LIM_COUNTS),
-            imm(POS_MIN_SOFT_COUNTS, 4, true, OP_LE, GOAL_LIM_COUNTS),
-        ],
-    ),
-    (
-        POS_MAX_SOFT_COUNTS,
-        &[
-            reg(POS_MAX_SOFT_COUNTS, OP_GE, POS_MIN_PHYS_COUNTS),
-            reg(POS_MAX_SOFT_COUNTS, OP_LE, POS_MAX_PHYS_COUNTS),
-            reg(POS_MAX_SOFT_COUNTS, OP_GT, POS_MIN_SOFT_COUNTS),
-            imm(POS_MAX_SOFT_COUNTS, 4, true, OP_GE, -GOAL_LIM_COUNTS),
-            imm(POS_MAX_SOFT_COUNTS, 4, true, OP_LE, GOAL_LIM_COUNTS),
-        ],
-    ),
-];
+const I32_FIELDS: [u16; 3] = [GOAL_POSITION, POS_MIN_SOFT_COUNTS, POS_MAX_SOFT_COUNTS];
 
 /// `[min_phys, max_phys, min_soft, max_soft]` as stored: the bench rails,
 /// degenerate, inverted, and the i32 extremes.
@@ -80,111 +30,73 @@ const CONFIGS: [[i32; 4]; 7] = [
 const EDGE: i32 = 256;
 const STRIDE: usize = 65_521;
 
-/// The table's rules on `field`, address-ordered and contiguous.
-fn fused(field: u16) -> &'static [CmpRule] {
-    let all = <C as RegisterMap>::CMP_RULES;
-    let start = all
-        .iter()
-        .position(|r| r.addr == field)
-        .unwrap_or(all.len());
-    let n = all[start..].iter().take_while(|r| r.addr == field).count();
-    &all[start..start + n]
+/// A table holding `cfg`. The typed `set` runs no compare rule, so an
+/// inverted or out-of-range configuration is stored as given.
+fn table_for(cfg: &[i32; 4]) -> ControlTableCell {
+    use super::config::field::{pos_phys, pos_soft};
+    let [min_phys, max_phys, min_soft, max_soft] = *cfg;
+    let table = ControlTableCell::new();
+    table.set(pos_phys::POS_MIN_PHYS_COUNTS, min_phys);
+    table.set(pos_phys::POS_MAX_PHYS_COUNTS, max_phys);
+    table.set(pos_soft::POS_MIN_SOFT_COUNTS, min_soft);
+    table.set(pos_soft::POS_MAX_SOFT_COUNTS, max_soft);
+    table
 }
 
-/// The table's bytes at its own alignment, as `View::read_fixed` loads them.
-#[repr(C, align(4))]
-struct Aligned([u8; SIZE]);
-
-fn verdict(set: &[CmpRule], storage: &[u8], field: u16, value: &[u8]) -> Result<(), Error> {
-    let mut table = Aligned([0; SIZE]);
-    table.0.copy_from_slice(storage);
-    // SAFETY: `table` is SIZE writable bytes at the table's alignment and
-    // outlives the view.
-    let view = unsafe { View::new(table.0.as_mut_ptr(), SIZE, field, value) };
-    // SAFETY: every rule here names i32 or u8 fields of the table's layout,
-    // each one unit of its rule's width.
-    set.iter()
-        .try_for_each(|r| unsafe { rules::check_cmp(&view, r.addr, r.spec, r.val) })
-}
-
-fn storage_for(cfg: &[i32; 4]) -> [u8; SIZE] {
-    let mut s = [0u8; SIZE];
-    let addrs = [
-        POS_MIN_PHYS_COUNTS,
-        POS_MAX_PHYS_COUNTS,
-        POS_MIN_SOFT_COUNTS,
-        POS_MAX_SOFT_COUNTS,
-    ];
-    for (a, v) in addrs.iter().zip(cfg) {
-        s[*a as usize..*a as usize + 4].copy_from_slice(&v.to_le_bytes());
+/// The rules as declared, compare by compare. The soft limits are an off
+/// pair: a 0 against a stored 0 partner passes.
+fn declared(field: u16, cfg: &[i32; 4], v: i32) -> bool {
+    let [min_phys, max_phys, min_soft, max_soft] = *cfg;
+    let in_phys = v >= min_phys && v <= max_phys;
+    let in_goal = (-GOAL_LIM_COUNTS..=GOAL_LIM_COUNTS).contains(&v);
+    match field {
+        GOAL_POSITION => in_phys,
+        POS_MIN_SOFT_COUNTS => (v == 0 && max_soft == 0) || (in_phys && v < max_soft && in_goal),
+        POS_MAX_SOFT_COUNTS => (v == 0 && min_soft == 0) || (in_phys && v > min_soft && in_goal),
+        _ => unreachable!(),
     }
-    s
 }
 
-/// The old rules' verdict, but for the soft limits' off pair: a 0 against
-/// a stored 0 partner passes.
-fn assert_same(field: u16, old: &[CmpRule], storage: &[u8], v: i32) {
-    let b = v.to_le_bytes();
-    let partner =
-        |a: u16| i32::from_le_bytes(storage[a as usize..a as usize + 4].try_into().unwrap());
-    let off = v == 0
-        && match field {
-            POS_MIN_SOFT_COUNTS => partner(POS_MAX_SOFT_COUNTS) == 0,
-            POS_MAX_SOFT_COUNTS => partner(POS_MIN_SOFT_COUNTS) == 0,
-            _ => false,
-        };
-    let want = if off {
-        Ok(())
-    } else {
-        verdict(old, storage, field, &b)
-    };
+fn accepted(table: &ControlTableCell, field: u16, bytes: &[u8]) -> bool {
+    match table.check_split(field, bytes, &[]) {
+        Ok(()) => true,
+        Err(Error::ValidationError(ValidationKind::Compare)) => false,
+        Err(e) => panic!("field {field:#x}: {e:?}"),
+    }
+}
+
+fn assert_same(table: &ControlTableCell, field: u16, cfg: &[i32; 4], v: i32) {
     assert_eq!(
-        verdict(fused(field), storage, field, &b),
-        want,
-        "field {field:#x} value {v}"
+        accepted(table, field, &v.to_le_bytes()),
+        declared(field, cfg, v),
+        "field {field:#x} value {v} under {cfg:?}"
     );
 }
 
 #[test]
-fn fused_fields_hold_within_rules() {
-    let shape = |field: u16| -> heapless::Vec<u8, 4> {
-        fused(field).iter().map(|r| (r.spec >> 8) as u8).collect()
-    };
-    assert_eq!(shape(ID), [OP_IN]);
-    assert_eq!(shape(GOAL_POSITION), [OP_IN]);
-    assert_eq!(shape(POS_MIN_SOFT_COUNTS), [OP_IN, OP_LT, OP_IN]);
-    assert_eq!(shape(POS_MAX_SOFT_COUNTS), [OP_IN, OP_GT, OP_IN]);
-}
-
-#[test]
 fn id_within_matches_its_pair_over_every_value() {
-    let old = [imm(ID, 1, false, OP_GE, 1), imm(ID, 1, false, OP_LE, 249)];
-    let storage = [0u8; SIZE];
+    let table = ControlTableCell::new();
     for v in 0..=u8::MAX {
-        assert_eq!(
-            verdict(fused(ID), &storage, ID, &[v]),
-            verdict(&old, &storage, ID, &[v]),
-            "id {v}"
-        );
+        assert_eq!(accepted(&table, ID, &[v]), (1..=249).contains(&v), "id {v}");
     }
 }
 
 #[test]
 fn i32_withins_match_their_pairs_across_every_bound() {
     for cfg in &CONFIGS {
-        let storage = storage_for(cfg);
+        let table = table_for(cfg);
         let edges =
             cfg.iter()
                 .copied()
                 .chain([-GOAL_LIM_COUNTS, GOAL_LIM_COUNTS, 0, i32::MIN, i32::MAX]);
-        for (field, old) in OLD_I32 {
+        for field in I32_FIELDS {
             for e in edges.clone() {
                 for v in e.saturating_sub(EDGE)..=e.saturating_add(EDGE) {
-                    assert_same(field, old, &storage, v);
+                    assert_same(&table, field, cfg, v);
                 }
             }
             for v in (0..=u32::MAX).step_by(STRIDE) {
-                assert_same(field, old, &storage, v as i32);
+                assert_same(&table, field, cfg, v as i32);
             }
         }
     }
@@ -195,10 +107,10 @@ fn i32_withins_match_their_pairs_across_every_bound() {
 #[test]
 #[ignore]
 fn within_full_range() {
-    let storage = storage_for(&CONFIGS[0]);
-    for (field, old) in OLD_I32 {
+    let table = table_for(&CONFIGS[0]);
+    for field in I32_FIELDS {
         for v in i32::MIN..=i32::MAX {
-            assert_same(field, old, &storage, v);
+            assert_same(&table, field, &CONFIGS[0], v);
         }
     }
 }

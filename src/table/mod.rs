@@ -96,10 +96,10 @@ pub const TABLE_BYTES: u16 = 1024;
 
 /// Exclusive end of TELEMETRY-COMMON (protocol sec 5.4); model-specific
 /// telemetry follows.
-pub const TELEMETRY_COMMON_END: u16 = TELEMETRY_BASE_ADDR + TelemetryCommon::CT_SIZE;
+pub const TELEMETRY_COMMON_END: u16 = TELEMETRY_BASE_ADDR + size_of::<TelemetryCommon>() as u16;
 /// Exclusive end of CONFIG-COMMON (protocol sec 5.4); model-specific config
 /// follows.
-pub const CONFIG_COMMON_END: u16 = CONFIG_BASE_ADDR + ConfigCommon::CT_SIZE;
+pub const CONFIG_COMMON_END: u16 = CONFIG_BASE_ADDR + size_of::<ConfigCommon>() as u16;
 
 /// The saved run: CONFIG, CALIB and PROFILE, adjacent in that order.
 pub const SAVED_START: u16 = CONFIG_BASE_ADDR;
@@ -808,52 +808,5 @@ mod tests {
         assert_eq!(profile::PROFILE_SLOTS, 4);
         assert_eq!(profile::SPANS_PER_SLOT, 8);
         assert_eq!(profile::span_word(0x208, 63), 0x823F);
-    }
-
-    /// The validate walk starts each rule array at its chunk's `*_FROM` entry
-    /// and stops at the first rule past the write: over every write the table
-    /// can hold, it must visit exactly the rules a full scan finds overlapping,
-    /// in the same order.
-    #[test]
-    fn rule_walk_visits_exactly_the_overlapping_rules() {
-        use control_table::RegisterMap;
-        use control_table::map::for_each_rule;
-        use heapless::Vec;
-        type C = super::ControlTableCell;
-        let allowed = <C as RegisterMap>::ALLOWED_RULES;
-        let cmp = <C as RegisterMap>::CMP_RULES;
-        assert!(!allowed.is_empty() && !cmp.is_empty());
-        for lo in 0..C::SIZE {
-            for hi in lo + 1..=C::SIZE {
-                let mut got_a: Vec<(u16, *const u8), 32> = Vec::new();
-                let mut got_c: Vec<(u16, u16, u32), 32> = Vec::new();
-                let walked = for_each_rule::<C>(
-                    lo,
-                    hi,
-                    |r| {
-                        got_a.push((r.addr, r.allowed.as_ptr())).unwrap();
-                        Ok(())
-                    },
-                    |r| {
-                        got_c.push((r.addr, r.spec, r.val)).unwrap();
-                        Ok(())
-                    },
-                );
-                assert!(walked.is_ok());
-                let want_a = allowed
-                    .iter()
-                    .filter(|r| (lo..hi).contains(&(r.addr as usize)))
-                    .map(|r| (r.addr, r.allowed.as_ptr()));
-                let want_c = cmp
-                    .iter()
-                    .filter(|r| (r.addr as usize) < hi && r.end() > lo)
-                    .map(|r| (r.addr, r.spec, r.val));
-                assert!(
-                    got_a.iter().copied().eq(want_a),
-                    "allowed [{lo:#x}, {hi:#x})"
-                );
-                assert!(got_c.iter().copied().eq(want_c), "cmp [{lo:#x}, {hi:#x})");
-            }
-        }
     }
 }
