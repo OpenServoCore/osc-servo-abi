@@ -207,6 +207,14 @@ bitflags! {
     }
 }
 
+/// `t_winding_cc` while no NTC curve is set (`therm_flags` bit 0). It is
+/// under every cutoff, so it never latches the overtemperature fault.
+pub const T_WINDING_UNSET_CC: i16 = i16::MIN;
+
+/// `t_winding_cc` on an NTC fault (`therm_flags` bit 1). It is at or over
+/// every cutoff, so it latches the overtemperature fault.
+pub const T_WINDING_NTC_FAULT_CC: i16 = i16::MAX;
+
 /// The bits of `therm_flags`, the state of the winding estimate. Bits 2 to
 /// 7 are reserved and 0.
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Default, Flags)]
@@ -215,11 +223,11 @@ pub struct ThermFlags(u8);
 bitflags! {
     impl ThermFlags: u8 {
         /// Bit 0. No NTC curve is set (`ntc_k1_q88` is 0). `t_winding_cc`
-        /// then reads `i16::MIN`.
+        /// then reads [`T_WINDING_UNSET_CC`].
         const UNSET = 1 << 0;
         /// Bit 1. The NTC reads within 8 counts of a rail, with or without a
         /// curve, or the curve gives a temperature outside -40.00 C to
-        /// 150.00 C.
+        /// 150.00 C. `t_winding_cc` then reads [`T_WINDING_NTC_FAULT_CC`].
         const NTC_FAULT = 1 << 1;
     }
 }
@@ -394,9 +402,10 @@ pub struct TelemetryEstimates {
     #[ct_field(access = ro)]
     pub vbus_counts: u16,
     /// The winding estimate in hundredths of a degree: the board NTC plus
-    /// the rise on the two heat nodes. It reads `i16::MIN` while no NTC
-    /// curve is set (`therm_flags` bit 0), and `i16::MAX` on a railed NTC
-    /// or a reading outside the band (bit 1).
+    /// the rise on the two heat nodes. It reads [`T_WINDING_UNSET_CC`]
+    /// while no NTC curve is set (`therm_flags` bit 0), and
+    /// [`T_WINDING_NTC_FAULT_CC`] on a railed NTC or a reading outside the
+    /// band (bit 1).
     #[ct_field(access = ro)]
     pub t_winding_cc: i16,
     /// The board NTC as the firmware converts it, centi-C: the winding

@@ -19,9 +19,11 @@ pub struct CalibPot {
 /// What identification learned about the motor, in the form the firmware
 /// uses.
 ///
-/// - `r_q12` is the winding's resistance at 25.00 C, in vcounts per ccount,
-///   Q4.12. 0 is never measured. A host converts its measurement to
-///   25.00 C along copper's slope, with the board NTC's reading.
+/// - `r_q12` is the winding's resistance at 25.00 C
+///   ([`R_REF_CC`](crate::units::R_REF_CC)), in vcounts per ccount, Q4.12.
+///   0 is never measured. A host converts its measurement to 25.00 C along
+///   copper's slope ([`COPPER_ALPHA_Q26`](crate::units::COPPER_ALPHA_Q26)),
+///   with the board NTC's reading.
 /// - `ke_vpc_q412` is Ke in vcounts per count per second, Q4.12, and
 ///   `recip_ke_q610` is its reciprocal in counts per second per vcount,
 ///   Q6.10. A host writes both, because the servo's chip has no divide
@@ -113,7 +115,9 @@ pub struct CalibKinematics {
 /// The other four are the board NTC's curve from counts to hundredths of a
 /// degree, a quadratic about a reference point. A host derives it from the
 /// NTC values in CALIB. With no curve there is no estimate, and
-/// `t_winding_cc` reads `i16::MIN`, which is under every cutoff. A curve
+/// `t_winding_cc` reads
+/// [`T_WINDING_UNSET_CC`](crate::table::telemetry::T_WINDING_UNSET_CC),
+/// which is under every cutoff. A curve
 /// with both gains at 0 reads the NTC alone.
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Block)]
