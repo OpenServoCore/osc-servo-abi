@@ -6,7 +6,7 @@ A descriptor lists every field of one layout, so a tool in another language can 
 
 | Key | Value |
 |---|---|
-| `format` | The version of this file format, 2. |
+| `format` | The version of this file format, [`FORMAT`], which is 2. |
 | `model`, `class`, `model_number` | The model name, the name of its class and the number the `model_number` register reports. |
 | `firmware_major`, `firmware_minor` | The layout. |
 | `table_size` | The size of the table in bytes. |
