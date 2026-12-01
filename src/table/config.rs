@@ -262,6 +262,8 @@ pub struct ConfigThermal {
     /// The rotor heat node's time constant in seconds. The firmware runs
     /// it at the nearest power of two of its 16 ms period, up to 524 s. 0
     /// runs one period, and 1 s runs 64 periods, 1.02 s.
+    /// [`heat_tau_ms`](crate::units::heat_tau_ms) gives the time constant
+    /// it runs.
     pub thermal_tau_s: u16,
     /// The body heat node's time constant, in the same form. 0 is no body
     /// node.

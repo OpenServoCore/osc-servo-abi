@@ -5,6 +5,10 @@
 //! milliamps, millivolts and times into them through a board's sense chain.
 //! Each is a `const fn`, because the servo's chip has no divide
 //! instruction, so a board's values are converted at build time.
+//!
+//! The module also states the copper slope and the temperature CALIB
+//! `r_q12` is stated at, and how the heat nodes' time constants are stored
+//! and run.
 
 const ADC_COUNTS_PER_VDD: u64 = 4096;
 
@@ -40,6 +44,60 @@ pub const fn us_ticks_u8(us: u16) -> u8 {
     } else {
         ticks as u8
     }
+}
+
+/// The step of the winding estimate's two heat nodes, in milliseconds. The
+/// firmware updates them once every 32 medium periods.
+pub const HEAT_PERIOD_MS: u32 = 16;
+
+/// The longest leak a heat node runs, as a power of two of heat periods.
+pub const HEAT_TAU_SHIFT_MAX: u32 = 15;
+
+/// The longest time constant a heat node runs, in milliseconds. It is
+/// 2^15 heat periods, 524.288 s. A stored time constant over it runs at
+/// this.
+pub const HEAT_TAU_MAX_MS: u32 = HEAT_PERIOD_MS << HEAT_TAU_SHIFT_MAX;
+
+/// Returns the stored time constant of a heat node, the value of
+/// `thermal_tau_s` or `thermal_tau2_s`, for `ms` milliseconds. The field
+/// holds whole seconds, so `ms` is rounded to the nearest second. It
+/// saturates at `u16::MAX`.
+pub const fn heat_tau_s(ms: u32) -> u16 {
+    let s = (ms as u64 + 500) / 1000;
+    if s > u16::MAX as u64 {
+        u16::MAX
+    } else {
+        s as u16
+    }
+}
+
+/// Returns the leak shift the firmware runs a heat node at for the stored
+/// time constant `tau_s`. The node's leak is 2^shift heat periods, the
+/// power of two nearest to `tau_s`, so the time constant it runs is within
+/// an octave of `tau_s`. It is 0, one period, for anything under two
+/// periods, and at most [`HEAT_TAU_SHIFT_MAX`].
+pub const fn heat_tau_shift(tau_s: u16) -> u8 {
+    let periods = tau_s as u32 * 1000 / HEAT_PERIOD_MS;
+    if periods < 2 {
+        return 0;
+    }
+    let mut k = periods.ilog2();
+    if periods - (1 << k) > (1 << k) >> 1 {
+        k += 1;
+    }
+    if k > HEAT_TAU_SHIFT_MAX {
+        HEAT_TAU_SHIFT_MAX as u8
+    } else {
+        k as u8
+    }
+}
+
+/// Returns the time constant, in milliseconds, that the firmware runs a heat
+/// node at for the stored time constant `tau_s`. It is
+/// [`HEAT_PERIOD_MS`] times 2 to the power [`heat_tau_shift`], at most
+/// [`HEAT_TAU_MAX_MS`].
+pub const fn heat_tau_ms(tau_s: u16) -> u32 {
+    HEAT_PERIOD_MS << heat_tau_shift(tau_s)
 }
 
 /// A current sense chain: a shunt, an amplifier and the 12-bit ADC, whose
@@ -193,6 +251,55 @@ mod tests {
         let q26 = ((393u64 << 26) + 5_000_000) / 10_000_000;
         assert_eq!(q26, COPPER_ALPHA_Q26 as u64);
         assert_eq!(R_REF_CC, 25_00);
+    }
+
+    /// 32 medium periods of 10 ticks at 20 kHz.
+    #[test]
+    fn the_heat_period_is_32_medium_periods() {
+        let ticks = 32 * crate::MEDIUM_PERIOD_TICKS as u32;
+        assert_eq!(HEAT_PERIOD_MS * crate::TICK_HZ, ticks * 1000);
+        assert_eq!(HEAT_TAU_MAX_MS, 524_288);
+    }
+
+    #[test]
+    fn a_heat_node_runs_the_nearest_octave_of_its_time_constant() {
+        assert_eq!(heat_tau_shift(0), 0);
+        // 1 s is 62 periods, nearer 64 than 32
+        assert_eq!(heat_tau_shift(1), 6);
+        assert_eq!(heat_tau_ms(1), 1024);
+        // 4 s is 250 periods, nearer 256 than 128
+        assert_eq!(heat_tau_shift(4), 8);
+        assert_eq!(heat_tau_shift(66), 12);
+        // 115 s is 7187 periods, nearer 8192 than 4096
+        assert_eq!(heat_tau_shift(115), 13);
+        assert_eq!(heat_tau_shift(262), 14);
+        // 394 s is 24625 periods, past 16384 + 8192
+        assert_eq!(heat_tau_shift(393), 14);
+        assert_eq!(heat_tau_shift(394), 15);
+        assert_eq!(heat_tau_shift(u16::MAX), HEAT_TAU_SHIFT_MAX as u8);
+        assert_eq!(heat_tau_ms(u16::MAX), HEAT_TAU_MAX_MS);
+    }
+
+    /// The shift never falls as the time constant grows, so a longer
+    /// stored time constant never runs a shorter leak.
+    #[test]
+    fn the_heat_leak_never_shortens_as_the_time_constant_grows() {
+        let mut last = 0;
+        for tau_s in 0..=u16::MAX {
+            let k = heat_tau_shift(tau_s);
+            assert!(k >= last, "{tau_s}");
+            last = k;
+        }
+    }
+
+    #[test]
+    fn a_heat_time_constant_is_stored_in_whole_seconds() {
+        assert_eq!(heat_tau_s(0), 0);
+        assert_eq!(heat_tau_s(499), 0);
+        assert_eq!(heat_tau_s(500), 1);
+        assert_eq!(heat_tau_s(128_920), 129);
+        assert_eq!(heat_tau_s(65_535_499), u16::MAX);
+        assert_eq!(heat_tau_s(u32::MAX), u16::MAX);
     }
 
     #[test]
