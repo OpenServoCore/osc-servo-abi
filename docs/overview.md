@@ -18,12 +18,13 @@ The crate is `no_std` and has no feature flags. It builds on stable Rust, from t
 | [`adc`] | the ADC code domain that some field rules are stated in |
 | [`pos_lut`] | the grid of the position table and the values of its registers |
 | [`descriptors`] | the JSON description of each table layout |
+| [`device`] | no items: the facts the protocol leaves to each device, such as how long a SAVE stalls the servo |
 
 # The crates it builds on
 
 The table is defined with the derives of [control-table](https://github.com/OpenServoCore/control-table). Reading and writing the table, by field name or by address, is that crate's API. Its guide explains the shared cell, the checks on a host write and the write hooks.
 
-The bus frames are built and parsed with [osc-protocol](https://github.com/OpenServoCore/osc-protocol). The protocol leaves some choices to each device. This crate holds the osc-servo's answer to the ones a host needs in code:
+The bus frames are built and parsed with [osc-protocol](https://github.com/OpenServoCore/osc-protocol). The protocol leaves some choices to each device. The table names where the crate holds the osc-servo's answer to each. The answers that are figures and not code are in [Device facts](crate::device).
 
 | Left to the device | Where it is |
 |---|---|
@@ -34,6 +35,10 @@ The bus frames are built and parsed with [osc-protocol](https://github.com/OpenS
 | RESPONSE_DEADLINE (protocol sec 6) | `response_deadline_us` in [`table::config::ConfigCommon`] |
 | The applied clock trim (protocol sec 8.3) | `trim_steps` in [`table::telemetry::TelemetryCommon`] |
 | The alarm register (protocol sec 4.3) | `fault_flags` in [`table::telemetry::TelemetryCommon`] |
+| The later spans of a profile read that arrive whole (protocol sec 4) | [Reads that do not tear](crate::device#reads-that-do-not-tear) |
+| The traffic served within RESPONSE_DEADLINE and the readiness lag (protocol sec 6) | [Timing on the bus](crate::device#timing-on-the-bus) |
+| How long SAVE and FACTORY stall (protocol sec 8.4) | [SAVE and FACTORY](crate::device#save-and-factory) |
+| The bootloader and the traffic of an update (protocol sec 8.6) | [The bootloader](crate::device#the-bootloader) |
 
 A doc comment that says "protocol sec 4.4" names a section of the [osc-native specification](https://github.com/OpenServoCore/osc-protocol/blob/main/docs/specification.md).
 
