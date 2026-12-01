@@ -15,6 +15,12 @@ struct Variant {
 }
 
 #[derive(Serialize)]
+struct Flag {
+    name: &'static str,
+    mask: u32,
+}
+
+#[derive(Serialize)]
 struct Field {
     name: &'static str,
     addr: u16,
@@ -27,6 +33,8 @@ struct Field {
     max: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     variants: Option<Vec<Variant>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    flags: Option<Vec<Flag>>,
 }
 
 #[derive(Serialize)]
@@ -47,17 +55,28 @@ fn build_descriptor() -> Descriptor {
         .iter()
         .map(|d| {
             let mut max = d.max;
+            let mut named = None;
             // Format 2 has no element kind: every array is "bytes".
             let (kind, variants) = match d.kind {
                 _ if d.count != 1 => ("bytes", None),
                 FieldKind::Uint => ("uint", None),
-                // Format 2 has no flags kind, so a flags field is "uint". Its
-                // host rule refuses any bit outside the named ones, which is
-                // a `max` while those are the low bits.
+                // Format 2 has no flags kind, so a flags field is "uint" and
+                // names its bits in `flags`, a key a format 2 reader skips.
+                // Its host rule refuses any bit outside the named ones, which
+                // is a `max` while those are the low bits.
                 FieldKind::Flags(flags) => {
                     if d.writable {
                         max = Some(low_run(d.name, flags));
                     }
+                    named = Some(
+                        flags
+                            .iter()
+                            .map(|f| Flag {
+                                name: f.name,
+                                mask: f.mask,
+                            })
+                            .collect(),
+                    );
                     ("uint", None)
                 }
                 FieldKind::Int => ("int", None),
@@ -93,6 +112,7 @@ fn build_descriptor() -> Descriptor {
                 min: d.min,
                 max,
                 variants,
+                flags: named,
             }
         })
         .collect();
@@ -230,6 +250,40 @@ mod tests {
             assert_eq!(f["kind"], "uint", "{name}");
             assert!(f.get("max").is_none(), "{name}");
         }
+    }
+
+    /// A flags field lists its named bits under `flags`, and no other
+    /// field has the key.
+    #[test]
+    fn a_flags_field_names_its_bits() {
+        let json = serde_json::to_string(&super::build_descriptor()).unwrap();
+        let value: Value = serde_json::from_str(&json).unwrap();
+        let fields = value["fields"].as_array().unwrap();
+        let with: Vec<&str> = fields
+            .iter()
+            .filter(|f| f.get("flags").is_some())
+            .map(|f| f["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            with,
+            [
+                "capability_flags",
+                "fault_flags",
+                "status_flags",
+                "refused_modes",
+                "limit_flags",
+                "therm_flags",
+                "tick_flags",
+                "burst_chans",
+                "burst_chans_echo",
+            ]
+        );
+        let fault = fields.iter().find(|f| f["name"] == "fault_flags").unwrap();
+        assert_eq!(
+            fault["flags"][6],
+            serde_json::json!({"name": "DEADMAN", "mask": 128})
+        );
+        assert_eq!(fault["flags"].as_array().unwrap().len(), 7);
     }
 
     /// The enum fields of `UINT_ENUMS` are numbers in format 2. The
