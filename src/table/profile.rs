@@ -1,13 +1,12 @@
-//! PROFILE region (osc-native sec 5.2): span-granular read profiles. A READ or
-//! GREAD carrying the PROFILE flag names a slot; the reply streams the slot's
-//! spans back-to-back through the copy-once TX path, so scattered telemetry
-//! costs the wire one slot byte per cycle instead of a span list.
+//! The PROFILE region, the span words of the read profiles (protocol
+//! sec 4.2). A READ or GREAD with the PROFILE flag names a slot, and the
+//! reply carries the slot's spans back to back.
 //!
-//! Span word: `[addr:10][count:6]`, `count = 0` = word disabled. Disabled
-//! words are SKIPPED, not terminators -- a host can toggle one span with a
-//! single 2-byte write. The all-zero boot image is an empty slot. Any u16 is
-//! a valid word, so the region carries no field rules; span bounds and the
-//! reply ceiling are checked at read time (sec 5.3: `range` / `limit`).
+//! A span word is `[addr:10][count:6]`. A count of 0 disables the word. A
+//! disabled word is skipped and does not end the slot, so a host can turn
+//! one span on or off with one write of 2 bytes. A slot of all zeros, as at
+//! boot, is empty. Any `u16` is a valid word, so the region has no field
+//! rules. The spans are checked when the slot is read (protocol sec 4.3).
 
 use control_table::{Block, Section};
 
@@ -16,14 +15,16 @@ pub const PROFILE_SLOTS: u8 = 4;
 /// Span words per slot.
 pub const SPANS_PER_SLOT: usize = 8;
 
-/// Pack a span word. `addr` caps at 10 bits (1023), `count` at 6 bits (63);
-/// out-of-range inputs are the caller's bug (host-side builders validate).
+/// Packs a span word. The caller keeps `addr` at or under 1023 and `count`
+/// at or under 63. A larger `addr` loses its high bits, and a larger
+/// `count` is cut to its low 6 bits.
 #[inline]
 pub const fn span_word(addr: u16, count: u8) -> u16 {
     (addr << 6) | (count as u16 & 0x3F)
 }
 
-/// Unpack a span word to `(addr, count)`; `None` for a disabled word.
+/// Unpacks a span word to `(addr, count)`. Returns `None` for a disabled
+/// word.
 #[inline]
 pub const fn span_of(word: u16) -> Option<(u16, u16)> {
     let count = word & 0x3F;
@@ -33,23 +34,24 @@ pub const fn span_of(word: u16) -> Option<(u16, u16)> {
     Some((word >> 6, count))
 }
 
-/// Split a packed span word back into `(addr, count)`, a disabled word
-/// included.
+/// Splits a span word into `(addr, count)`, a disabled word included.
 pub const fn span_split(word: u16) -> (u16, u8) {
     (word >> 6, (word & 0x3F) as u8)
 }
 
-/// Table byte address of `slot`'s first span word.
+/// Returns the table address of the first span word of `slot`.
 pub const fn slot_addr(slot: u8) -> u16 {
     crate::table::PROFILE_BASE_ADDR + slot as u16 * (SPANS_PER_SLOT as u16 * 2)
 }
 
+/// The span words of every slot, slot after slot.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct ProfileSlots {
     pub profile_words: [u16; PROFILE_SLOTS as usize * SPANS_PER_SLOT],
 }
 
+/// The PROFILE region.
 #[repr(C)]
 #[derive(Section)]
 #[ct_section(
@@ -61,7 +63,7 @@ pub struct ProfileRegs {
 }
 
 impl ProfileRegs {
-    /// The span words of `slot`; `None` past the last slot (sec 5.3: `range`).
+    /// Returns the span words of `slot`, or `None` past the last slot.
     #[inline]
     pub fn slot_words(&self, slot: u8) -> Option<&[u16; SPANS_PER_SLOT]> {
         if slot >= PROFILE_SLOTS {

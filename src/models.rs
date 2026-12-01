@@ -1,23 +1,22 @@
-//! Model-number registry. A model number is class-structured:
-//! the high byte is the device class, the low byte the model within that class.
-//! It keys a table-ABI family; 0x0000 is reserved unassigned - what unseeded
-//! or dev firmware reports. Low byte 0x00 is likewise unassigned within a class,
-//! mirroring the global 0x0000 rule.
+//! The model numbers. The high byte of a model number is the device class
+//! and the low byte is the model within the class. A model number stands
+//! for one family of table layouts. `0x0000` is unassigned, and so is a low
+//! byte of `0x00` within a class.
 
-/// Basic-tier servo class.
+/// The class of the servos.
 pub const CLASS_SERVO: u8 = 0x01;
 
-/// Compose a model number from its class and per-class model bytes.
+/// Makes a model number from a class and a model within it.
 pub const fn model_number(class: u8, model: u8) -> u16 {
     ((class as u16) << 8) | model as u16
 }
 
-/// Extract the device-class byte from a model number.
+/// Returns the class byte of a model number.
 pub const fn model_class(n: u16) -> u8 {
     (n >> 8) as u8
 }
 
-/// Registry-adjacent display name for a class byte; "unknown" off-registry.
+/// Returns the display name of a class, or "unknown".
 pub const fn class_name(class: u8) -> &'static str {
     match class {
         CLASS_SERVO => "servo",
@@ -25,10 +24,10 @@ pub const fn class_name(class: u8) -> &'static str {
     }
 }
 
-/// Reserved unassigned; unseeded or dev firmware reports it.
+/// Unassigned. A firmware that was given no model reports it.
 pub const MODEL_UNASSIGNED: u16 = 0;
-/// The osc-servo table ABI, shared by every board that runs the osc-servo
-/// firmware; a board takes its own number only if it diverges the table.
+/// The osc-servo. Every board that runs the osc-servo firmware reports it,
+/// and a board gets a number of its own only when its table differs.
 pub const MODEL_OSC_SERVO: u16 = model_number(CLASS_SERVO, 0x01);
 
 #[cfg(test)]

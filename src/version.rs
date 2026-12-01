@@ -1,13 +1,17 @@
-//! `firmware_version` encoding: semver packed 5.5.6 into a u16,
-//! the tinyboot-protocol layout, so the table register and the bootloader's
-//! Info report are one number.
+//! The encoding of the `firmware_version` register: `major.minor.patch`
+//! packed into a `u16` with 5, 5 and 6 bits. The servo's bootloader,
+//! [tinyboot](https://github.com/OpenServoCore/tinyboot), reports its
+//! version in the same form.
 
-/// Pack `major.minor.patch` as `[major:5][minor:5][patch:6]`.
+/// Packs `major.minor.patch` as `[major:5][minor:5][patch:6]`. The caller
+/// keeps `major` and `minor` under 32 and `patch` under 64. A larger
+/// `minor` or `patch` runs into the part above it, and a larger `major`
+/// loses its high bits.
 pub const fn pack_version(major: u8, minor: u8, patch: u8) -> u16 {
     ((major as u16) << 11) | ((minor as u16) << 6) | (patch as u16)
 }
 
-/// Split a packed version back into `(major, minor, patch)`.
+/// Splits a packed version into `(major, minor, patch)`.
 pub const fn unpack_version(v: u16) -> (u8, u8, u8) {
     (
         (v >> 11) as u8 & 0x1F,

@@ -12,8 +12,8 @@ use super::control::addr::lifecycle::GOAL_POSITION;
 
 const I32_FIELDS: [u16; 3] = [GOAL_POSITION, POS_MIN_SOFT_COUNTS, POS_MAX_SOFT_COUNTS];
 
-/// `[min_phys, max_phys, min_soft, max_soft]` as stored: the bench rails,
-/// degenerate, inverted, and the i32 extremes.
+/// `[min_phys, max_phys, min_soft, max_soft]` as stored: the whole ADC
+/// range, degenerate, inverted, and the i32 extremes.
 const CONFIGS: [[i32; 4]; 7] = [
     [0, 4095, 0, 4095],
     [-GOAL_LIM_COUNTS, GOAL_LIM_COUNTS, -100, 100],
@@ -104,7 +104,7 @@ fn i32_withins_match_their_pairs_across_every_bound() {
     }
 }
 
-/// Every i32 value at the bench rails. Minutes in release:
+/// Every i32 value under the first configuration. Minutes in release:
 /// `cargo test --release -p osc-servo-abi within_full_range -- --ignored`.
 #[test]
 #[ignore]

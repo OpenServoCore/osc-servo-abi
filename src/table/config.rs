@@ -1,55 +1,60 @@
+//! The CONFIG region: the bus settings, the travel, the limits and the loop
+//! gains, with the defaults a servo boots with.
+
 use control_table::{Block, Enum, Section};
 
 use crate::table::calib::CalibSense;
 
-/// Whole-count goal bound: the soft limits' table rule. The kernel's
-/// trajectory guard implies it and asserts so.
+/// The bound of a position goal in whole counts, on both sides of 0. The
+/// soft limits' rule holds them inside it.
 pub const GOAL_LIM_COUNTS: i32 = 1 << 13;
 
-/// omega_ref cap in c/s: i16 full scale. The table rule on
-/// `speed_ceiling_cps`, and through it on `velocity_limit_cps`.
+/// The highest speed a servo can be set to, in counts per second. It is the
+/// bound of `speed_ceiling_cps`, and through it of `velocity_limit_cps`.
 pub const VEL_CAP_CPS: u16 = 32767;
 
-// The table field below stays a raw index: the `Enum` derive impls a
-// control-table trait, orphan-rule-bound to whichever crate defines the type.
 pub use crate::baud::BaudRate;
 
-/// Default response deadline: chain reclaim + host timeout, not a
-/// reply-time prescription. Covers a servo's turnaround and the pauses
-/// inside its reply while its control loop runs at a higher priority than
-/// the bus, up to the published capacity.
+/// The response deadline a servo boots with, in microseconds (protocol
+/// sec 6). The chain reclaim and the host's timeout use it. It is a bound
+/// on the servo's turnaround and on the pauses inside its reply, and not
+/// the time a reply takes.
 pub const DEFAULT_RESPONSE_DEADLINE_US: u16 = 1000;
 
-/// Stall policy: Fault latches STALL; Yield folds the current limit.
-/// `repr(u8)`; constructing from an unlisted discriminant is UB, so the
-/// `Enum` derive makes the table refuse any other byte.
+/// What a stall does. The table refuses any other byte.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default, Enum)]
 #[repr(u8)]
 pub enum StallResponse {
+    /// Latches the stall fault.
     #[default]
     Fault = 0,
+    /// Folds the current limit to `yield_current_counts`.
     Yield = 1,
 }
 
-/// protocol sec 5.4 CONFIG-COMMON block: how the servo talks, RW at the
-/// region front, reserved bytes behind. Model-specific config follows it.
+/// The CONFIG common block, which holds how the servo talks on the bus. It
+/// sits at the front of the region with reserved bytes behind it.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 #[ct_block(hooks = crate::table::hooks::ControlTableHookEvents)]
 pub struct ConfigCommon {
+    /// The servo's unicast ID.
     #[ct_field(within = (1u8, 249u8), hook = on_id_write)]
     pub id: u8,
-    // `BaudRate` index; le gate = the enum ceiling. Zero (0.5M, the rescue
-    // floor) keeps the const image all-zero so SHARED lands in .bss; the
-    // operational default is `ConfigDefaults.baud`, seeded at boot.
+    /// The index of the bus rate, a [`BaudRate`]. A table that was never
+    /// seeded holds 0, the lowest rate. The rate a servo boots with is
+    /// `ConfigDefaults::baud`.
     #[ct_field(le = 3u8, hook = on_baud_rate_idx_write)]
     pub baud_rate_idx: u8,
+    /// The response deadline in microseconds (protocol sec 6).
     #[ct_field(hook = on_response_deadline_us_write)]
     pub response_deadline_us: u16,
     #[ct_field(skip)]
     pub _rsvd_tail: [u8; 12],
 }
 
+/// The physical limits of travel in position counts, the lower one under
+/// the upper one.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct ConfigPosPhys {
@@ -59,11 +64,10 @@ pub struct ConfigPosPhys {
     pub pos_max_phys_counts: i32,
 }
 
-/// An application's narrower travel, inside the physical stops and the
-/// trajectory's goal range, so the kernel takes them as stored; or 0 / 0,
-/// off: the kernel's take puts the physical stops in their place. Both
-/// sides go in one write, since each is checked against the other as
-/// stored.
+/// An application's narrower travel, inside the physical limits and inside
+/// [`GOAL_LIM_COUNTS`]. 0 / 0 is off, and the physical limits then apply.
+/// A host writes both sides in one write, because each side is checked
+/// against the other side as stored.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct ConfigPosSoft {
@@ -84,8 +88,8 @@ pub struct ConfigPosSoft {
 }
 
 impl ConfigPosSoft {
-    /// The travel these limits hold to: as stored, or `phys`, the physical
-    /// stops, while they are 0 / 0, off.
+    /// Returns the travel these limits hold to. That is the limits as
+    /// stored, or `phys` while they are 0 / 0.
     #[inline(always)]
     pub fn or_stops(self, phys: &ConfigPosPhys) -> Self {
         if self.pos_min_soft_counts | self.pos_max_soft_counts == 0 {
@@ -105,8 +109,9 @@ const _: () = assert!(
         && addr::pos_soft::POS_MAX_SOFT_COUNTS == addr::pos_soft::POS_MIN_SOFT_COUNTS + 4
 );
 
-/// Current PI gains, voltage-domain clamp + back-calc anti-windup.
-/// Gains carry i_/v_/p_ prefixes: descriptor field names are table-flat.
+/// The current loop's PI gains, its anti-windup gain and the duty ceiling.
+/// A gain's prefix names its loop (`i_`, `v_` or `p_`), because field names
+/// are unique across the table.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct ConfigLoopCurrent {
@@ -117,10 +122,12 @@ pub struct ConfigLoopCurrent {
     pub duty_max_q15: u16,
 }
 
-// Full-scale duty by default; gains stay zero so the loop boots inert.
+/// The duty ceiling a servo boots with, full scale. The gains boot at 0, so
+/// no loop drives until they are set.
 pub const DEFAULT_DUTY_MAX_Q15: u16 = 32767;
 
-/// Velocity PI gains + inertia feedforward.
+/// The velocity loop's PI gains, its anti-windup gain and the inertia
+/// feedforward.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct ConfigLoopVelocity {
@@ -130,40 +137,41 @@ pub struct ConfigLoopVelocity {
     pub j_ff_q88: u16,
 }
 
-/// The speed ceiling, the move speed, the profile's acceleration, the
-/// anti-hunt hold deadband and the position P gain.
+/// The speed ceiling, the move speed, the profile's acceleration, the hold
+/// deadband and the position P gain.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct ConfigLoopPosition {
-    /// The hard speed limit calibration writes: the position loop's output
-    /// and the Velocity goal clamp at it, and Current mode's band folds
-    /// under it. 0 = unset: every closed mode is refused. It sits
-    /// ahead of the move speed, so an install in table order lands it
-    /// before the rule that reads it.
+    /// The hard speed limit, written by calibration. The position loop's
+    /// output and a Velocity goal are clamped at it, and the current of
+    /// Current mode folds under it. 0 is unset, and every closed-loop mode
+    /// is then refused. It sits ahead of `velocity_limit_cps`, so a host
+    /// that writes CONFIG in address order stores it before the rule that
+    /// reads it.
     #[ct_field(le = VEL_CAP_CPS)]
     pub speed_ceiling_cps: u16,
-    /// The move speed, the Position profile's cruise; 0 = the ceiling.
+    /// The speed of a Position move. 0 is the ceiling.
     #[ct_field(le = &addr::loop_position::SPEED_CEILING_CPS)]
     pub velocity_limit_cps: u16,
-    /// c/s per medium tick.
+    /// The profile's acceleration in counts per second per medium period,
+    /// Q8.8. The medium period is 0.5 ms.
     pub accel_limit_q88: u16,
-    /// Raw counts of the position sensor, scaled by the position table's
-    /// local gain into the linearized error. 0 = hold disabled. Hold brakes
-    /// on position rest a shaft whose load estimate sits within
-    /// `fric_fc_counts`, and keeps a loaded one's current with its velocity
-    /// integral frozen (position.rs).
+    /// The hold deadband in raw counts of the position sensor. Inside it
+    /// the position loop holds and does not chase the sensor's noise. A
+    /// shaft whose load estimate is within `fric_fc_counts` is braked, and
+    /// a loaded one keeps its current. 0 turns the hold off.
     pub pos_deadband_counts: u16,
     pub p_kp_q88: u16,
 }
 
-// The profile's acceleration is a clamp, not a gain: at 0 the profile never
-// leaves rest, so it gets a real default (bench-validated on the SG90 rig:
-// 15 c/s per medium tick, 0 -> 1500 c/s in 50 ms).
+/// The acceleration a servo boots with, 15 counts per second per medium
+/// period. That is 0 to 1500 counts per second in 50 ms. At 0 a move would
+/// never leave rest, so the default is not 0.
 pub const DEFAULT_ACCEL_LIMIT_Q88: u16 = 3840;
 
-// Anti-hunt hold: at 0 the park never engages and the position loop chases
-// pot noise at rest (audible shake on the SG90 rig). Modest pot-noise-scale
-// backstop; identification refines it from the measured sigma_theta.
+/// The hold deadband a servo boots with. It is about the size of the
+/// position sensor's noise, and identification sets it from the noise it
+/// measures.
 pub const DEFAULT_POS_DEADBAND_COUNTS: u16 = 12;
 
 /// The motor's polarity and its brake at zero duty, the hard peak cap,
@@ -171,66 +179,73 @@ pub const DEFAULT_POS_DEADBAND_COUNTS: u16 = 12;
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct ConfigLimits {
-    /// false = the wiring is reversed: the kernel negates its motor output so
-    /// positive duty and current still increase position counts.
+    /// false when the motor is wired in reverse. The firmware then negates
+    /// its motor output, so positive duty and current still raise the
+    /// position counts.
     pub drive_polarity: bool,
-    /// true = Brake at zero commanded duty in OpenLoop (default coast).
+    /// true brakes the motor at a duty of 0 in OpenLoop. false, the
+    /// default, lets it coast.
     pub openloop_zero_brake: bool,
-    /// The hard peak cap: the motor's nameplate stall current, which the
-    /// train is rated to deliver. Nothing composes over it. 0 = unset:
-    /// every closed mode is refused, and OpenLoop runs under
-    /// `oc_trip_counts`.
+    /// The hard cap on the current, the motor's rated stall current. No
+    /// other limit raises it. 0 is unset. Every closed-loop mode is then
+    /// refused, and OpenLoop runs under `oc_trip_counts`.
     pub current_limit_counts: u16,
+    /// The overcurrent trip. A current over it in size for `oc_trip_ticks`
+    /// readings in a row latches the overcurrent fault, and the drive
+    /// coasts.
     pub oc_trip_counts: u16,
+    /// The overcurrent trip's window in control ticks. See
+    /// `oc_trip_counts`.
     pub oc_trip_ticks: u8,
     pub stall_response: StallResponse,
-    /// The yield current: the press detector's trigger (a held current
-    /// over it with the shaft still for `stall_time_ticks`) and the level
-    /// the limit folds to under Yield. Not a thermal rating: the winding
-    /// estimate's cutoff is the one thermal limit. 0 reads as the cap: the
-    /// press at the cap.
+    /// The yield current. A current held over it for `stall_time_ticks`
+    /// with the shaft still is a press, and under [`StallResponse::Yield`]
+    /// the limit folds to it. It is not a thermal rating, because
+    /// `cutoff_cc` is the one thermal limit. 0 reads as
+    /// `current_limit_counts`.
     pub yield_current_counts: u16,
     pub stall_omega_max_cps: u16,
-    /// Kernel ticks (`CalibSense.tick_hz`).
+    /// In control ticks at CALIB `tick_hz`.
     pub stall_time_ticks: u32,
     /// The press fold lets go once the held current reads under this.
     pub stall_release_counts: u16,
-    /// Collision trip: |tau_d| above this is model-unexplained torque;
-    /// `u16::MAX` trips nothing.
+    /// The collision trip. A disturbance estimate `tau_d_counts` over it
+    /// in size is torque the model does not explain. `u16::MAX` trips
+    /// nothing.
     pub collision_trip_counts: u16,
 }
 
-// The press detector's rest speed and dwell, in the kernel's position
-// counts and ticks: no motor or supply fact, so the core's.
+/// The speed under which the shaft counts as still for the press detector,
+/// as a servo boots.
 pub const DEFAULT_STALL_OMEGA_MAX_CPS: u16 = 500;
+/// How long a press is held before it counts, as a servo boots.
 pub const DEFAULT_STALL_TIME_TICKS: u32 = ms_ticks(500);
-/// The collision trip boots off: identification sets it from the measured
-/// tau_d noise floor. A copy of the limit tripped the first free run under
-/// a low limit.
+/// The collision trip a servo boots with, off. Identification sets it from
+/// the noise it measures in `tau_d_counts`.
 pub const STALL_TAU_TRIP_OFF: u16 = u16::MAX;
 
-/// The winding estimate's cutoff and the two heat nodes' leaks:
-/// `thermal_tau2_s` in seconds to the nearest octave of the SLOW period
-/// like `thermal_tau_s`, 0 = no body node.
+/// The winding estimate's cutoff and the time constants of its two heat
+/// nodes.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct ConfigThermal {
-    /// The one thermal limit: the overtemperature fault latches while the
-    /// winding estimate reads this or more, and the host's ack relatches
-    /// until it reads less.
+    /// The one thermal limit. The overtemperature fault latches while
+    /// `t_winding_cc` reads this or more, and it cannot be cleared until
+    /// the estimate reads less.
     pub cutoff_cc: i16,
-    /// The rotor heat node's time constant in seconds. The kernel runs it
-    /// at the nearest power of two of its 16 ms period
-    /// (`kernel::phases::loops::limits::tau_shift`), capped at the longest
-    /// leak, 524 s; 0 runs one period (16 ms) and 1 s runs 64 (1.02 s).
+    /// The rotor heat node's time constant in seconds. The firmware runs
+    /// it at the nearest power of two of its 16 ms period, up to 524 s. 0
+    /// runs one period, and 1 s runs 64 periods, 1.02 s.
     pub thermal_tau_s: u16,
+    /// The body heat node's time constant, in the same form. 0 is no body
+    /// node.
     pub thermal_tau2_s: u16,
 }
 
-/// Fusion observer correction gains, and the position reading's two
-/// current terms ahead of it (`estimator::pot_current`): tuning parameters
-/// for the load at hand, in linearized pot counts per amp of the current
-/// reference, 0 = off.
+/// The position observer's correction gains, and the two current terms of
+/// the position reading. The two terms are tuning for the load at hand, in
+/// linearized position counts per amp of the current reference. 0 turns a
+/// term off.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct ConfigFusion {
@@ -246,18 +261,17 @@ pub struct ConfigFusion {
     pub pot_fast_counts_per_a: u16,
 }
 
-/// The bound on both current terms: the observer's arithmetic stays one
-/// i32 under it (`estimator::pot_current`).
+/// The bound on both current terms. Under it the firmware's arithmetic
+/// fits an `i32`.
 pub const POT_COUNTS_PER_A_MAX: u16 = 2000;
 
-// Observer corrections are not loop gains: at 0 the observer is an open
-// integrator on the shunt current, theta_hat rails within a second of
-// drive and the endstop band folds on the railed estimate, zeroing
-// outbound open-loop duty (bench: recentre seeks crawled after a config
-// image reset). The fusion.rs test set, stable against b_i up to ~8192;
-// identification refines them from the fitted B.
+/// The observer gains a servo boots with. They are not 0, because an
+/// observer with no correction integrates the current alone and runs away
+/// within a second of drive. Identification sets them for the motor.
 pub const DEFAULT_L1_Q016: u16 = 16384;
+/// See [`DEFAULT_L1_Q016`].
 pub const DEFAULT_L2_Q88: u16 = 1024;
+/// See [`DEFAULT_L1_Q016`].
 pub const DEFAULT_L3_Q88: u16 = 128;
 
 /// Fault thresholds: the rail fold's slope, the position-error window and
@@ -265,15 +279,13 @@ pub const DEFAULT_L3_Q88: u16 = 128;
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct ConfigFaultCfg {
-    /// The rail fold: the ceiling is this many counts per vcount the rail
-    /// sits over the board's floor (`KernelTiming::rail_floor_counts`), Q8,
-    /// so it reaches the cap `cap / slope` vcounts above the floor and zero
-    /// at the floor, and a sagging source folds the torque instead of
-    /// browning the chip out. The slope is the source admittance a stall
-    /// must not sag the rail through; 0 = off.
+    /// The slope of the rail fold, Q8. The current ceiling is this many
+    /// ccounts per vcount that the rail reads over the board's rail floor.
+    /// It is 0 at the floor, so a sagging supply folds the torque before
+    /// the chip browns out. 0 turns the fold off.
     pub rail_fold_q8: u16,
     pub pos_error_counts: u16,
-    /// Kernel ticks (`CalibSense.tick_hz`).
+    /// In control ticks at CALIB `tick_hz`.
     pub pos_error_time_ticks: u32,
     pub sensor_delta_max: u16,
     pub sensor_bad_count: u8,
@@ -281,15 +293,15 @@ pub struct ConfigFaultCfg {
     pub _rsvd_align: u8,
 }
 
-// Wide screens so healthy motion never trips; tighten per application.
+/// The position-error screen a servo boots with. The fault screens boot
+/// wide, so that healthy motion never trips them.
 pub const DEFAULT_POS_ERROR_COUNTS: u16 = 400;
 pub const DEFAULT_POS_ERROR_TIME_TICKS: u32 = ms_ticks(500);
 pub const DEFAULT_SENSOR_DELTA_MAX: u16 = 256;
 pub const DEFAULT_SENSOR_BAD_COUNT: u8 = 4;
 
-/// Config section: always writable (normal field validation applies), volatile
-/// until `MGMT SAVE` persists it -- SAVE is the only torque-gated operation
-/// (osc-native sec 9.4 separates write from persistence).
+/// The CONFIG region. A write is always allowed and changes the live table
+/// only, until MGMT SAVE stores it (protocol sec 8.4).
 #[repr(C)]
 #[derive(Section)]
 #[ct_section(
@@ -311,7 +323,8 @@ pub struct ConfigRegs {
     pub _rsvd_tail: [u8; 6],
 }
 
-/// Boot-time seed for `ControlTable.config`; stamped pre-IRQ, then host-owned.
+/// What `seed_config_defaults` takes from the board. The host owns the
+/// fields after boot.
 #[derive(Copy, Clone, Debug, Default)]
 pub struct ConfigDefaults {
     pub pos_min_phys_counts: i32,
@@ -321,10 +334,9 @@ pub struct ConfigDefaults {
     pub response_deadline_us: u16,
 }
 
-/// A board's protection defaults in physical units: what its motor, its
-/// supply and its sense chain stand, seeded into CONFIG at boot and
-/// host-owned after. Plain data with no core fallback, so every board
-/// states each field; `ProtectionSeed` converts them.
+/// A board's protection defaults in physical units. They are what its
+/// motor, its supply and its sense chain can stand. Every board states
+/// each field, and [`ProtectionSeed`] converts them for CONFIG.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct ProtectionDefaults {
     /// The press trigger and Yield fold level, `yield_current_counts`.
@@ -344,9 +356,9 @@ pub struct ProtectionDefaults {
     pub drive_polarity: bool,
 }
 
-/// `ProtectionDefaults` in the table's units, through the board's shunt
-/// chain and motor-terminal divider. Const-eval only; the chip has no
-/// divide.
+/// [`ProtectionDefaults`] in the table's units, through the board's shunt
+/// chain and motor-terminal divider. It is made in a `const`, because its
+/// math divides and the servo's chip has no divide instruction.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct ProtectionSeed {
     pub yield_current_counts: u16,
@@ -360,6 +372,13 @@ pub struct ProtectionSeed {
 }
 
 impl ProtectionSeed {
+    /// Converts `p` through a shunt of `shunt_r_mohm`, an amplifier gain of
+    /// `gain_milli` / 1000, a supply of `vdd_mv` and the motor-terminal
+    /// divider.
+    ///
+    /// # Panics
+    ///
+    /// When `vdd_mv` is 0, or both divider legs are 0.
     pub const fn from_chain(
         p: &ProtectionDefaults,
         shunt_r_mohm: u16,
@@ -397,7 +416,7 @@ impl ProtectionSeed {
         }
     }
 
-    /// The same through the chains as CALIB carries them.
+    /// The same, through the chains as CALIB holds them.
     pub const fn from_sense(p: &ProtectionDefaults, sense: &CalibSense) -> Self {
         Self::from_chain(
             p,
@@ -414,10 +433,9 @@ impl ProtectionSeed {
 const ADC_TOP_CODE: u16 = 4095;
 
 impl ProtectionDefaults {
-    /// The rule these defaults break through the board's shunt chain and
-    /// motor-terminal divider (`ProtectionSeed::from_chain`'s arguments), or
-    /// None. The fold and the trip compare counts, so the order rules read
-    /// the seed. Const-eval only.
+    /// Returns the rule these defaults break, or `None`. The arguments are
+    /// those of [`ProtectionSeed::from_chain`]. The order rules compare the
+    /// values in counts, as the firmware does.
     pub const fn violation(
         &self,
         shunt_r_mohm: u16,
@@ -447,8 +465,8 @@ impl ProtectionDefaults {
             div_top_ohm,
             div_bot_ohm,
         );
-        // 0 reads as the cap, and the boot cap is unset, so OpenLoop's
-        // limit is the trip (`yield_current_or_cap`).
+        // 0 reads as the cap, and the cap boots unset, so the trip is the
+        // limit.
         if s.yield_current_counts == 0 {
             if s.stall_release_counts >= s.oc_trip_counts {
                 return Some(
@@ -470,8 +488,8 @@ impl ProtectionDefaults {
                 );
             }
         }
-        // Necessary only: the amplifier's zero and its saturation take more
-        // of the range, and the board file holds neither.
+        // A necessary check only: the amplifier's zero and its saturation
+        // take more of the range.
         if s.oc_trip_counts > ADC_TOP_CODE {
             return Some(
                 "ProtectionDefaults: oc_trip_ma must read under the ADC's full scale \
@@ -484,7 +502,8 @@ impl ProtectionDefaults {
         None
     }
 
-    /// Compile-time call site: the board's `run!` and the sim's mirror.
+    /// Panics with the rule [`Self::violation`] returns. In a `const` this
+    /// fails the build.
     pub const fn assert_valid(
         &self,
         shunt_r_mohm: u16,
@@ -501,11 +520,10 @@ impl ProtectionDefaults {
     }
 }
 
-/// The rule a board's rail floor breaks through its rail divider, or None.
-/// The floor is the rail fold's zero and the floor of the supply
-/// reciprocal (`VbusEst`): at 0 neither guards the chip's own supply, and
-/// at or over the rail tap's top code no rail reads over it, so the fold
-/// holds the drive at 0. Const-eval only.
+/// Returns the rule a board's rail floor breaks through its rail divider,
+/// or `None`. The floor is where the rail fold reaches 0. At 0 mV it guards
+/// nothing, and at the rail tap's full scale no rail reads over it, so the
+/// fold would hold the drive at 0.
 pub const fn rail_floor_violation(
     rail_floor_mv: u16,
     div_top_ohm: u32,
@@ -529,7 +547,8 @@ pub const fn rail_floor_violation(
     None
 }
 
-/// Compile-time call site: the board's `run!` and the sim's mirror.
+/// Panics with the rule [`rail_floor_violation`] returns. In a `const` this
+/// fails the build.
 pub const fn assert_rail_floor(
     rail_floor_mv: u16,
     div_top_ohm: u32,
@@ -541,7 +560,7 @@ pub const fn assert_rail_floor(
     }
 }
 
-/// The osc-dev-v006 board's values, for the core's own tests.
+/// A set of defaults that passes every rule, for the tests.
 #[cfg(test)]
 pub(crate) const TEST_PROTECTION: ProtectionDefaults = ProtectionDefaults {
     yield_current_ma: 250,
@@ -556,7 +575,8 @@ pub(crate) const TEST_PROTECTION: ProtectionDefaults = ProtectionDefaults {
 
 const ADC_COUNTS_PER_VDD: u64 = 4096;
 
-/// Kernel ticks in `ms` at `TICK_HZ`, the rate the chip asserts.
+/// Returns `ms` milliseconds in control ticks at
+/// [`TICK_HZ`](crate::TICK_HZ).
 pub const fn ms_ticks(ms: u32) -> u32 {
     ms * (crate::TICK_HZ / 1000)
 }
@@ -567,7 +587,8 @@ const fn us_ticks(us: u16) -> u64 {
     (us as u64 * crate::TICK_HZ as u64 + 500_000) / 1_000_000
 }
 
-/// Kernel ticks in `us`, rounded, saturating at the u8 field.
+/// Returns `us` microseconds in control ticks, rounded. It saturates at
+/// 255.
 pub const fn us_ticks_u8(us: u16) -> u8 {
     let ticks = us_ticks(us);
     if ticks > u8::MAX as u64 {
@@ -577,10 +598,17 @@ pub const fn us_ticks_u8(us: u16) -> u8 {
     }
 }
 
-/// counts = mA x gain x R_shunt x 4096 / VDD, rounded: the chain puts
-/// gain x R_shunt volts per amp onto a VDD-referenced 12-bit ADC: 614.4
-/// counts/A on the arm-B rig (33 mOhm, G 15.000, 3300 mV), 1108.5 on the
-/// osc-dev-v006 board (60 mOhm, G 14.884), where 500 mA is 554.
+/// Returns `ma` milliamps in ADC counts, rounded. It saturates at
+/// `u16::MAX`.
+///
+/// counts = mA x gain x R_shunt x 4096 / VDD. The sense chain puts
+/// gain x R_shunt volts per amp onto a 12-bit ADC whose reference is VDD.
+/// A 60 mOhm shunt with a gain of 14.884 at 3300 mV gives 1108.5 counts
+/// per amp, so 500 mA is 554.
+///
+/// # Panics
+///
+/// When `vdd_mv` is 0.
 pub const fn current_counts(ma: u16, shunt_r_mohm: u16, gain_milli: u16, vdd_mv: u16) -> u16 {
     let num = ma as u64 * gain_milli as u64 * shunt_r_mohm as u64 * ADC_COUNTS_PER_VDD;
     let den = vdd_mv as u64 * 1_000_000;
@@ -592,10 +620,16 @@ pub const fn current_counts(ma: u16, shunt_r_mohm: u16, gain_milli: u16, vdd_mv:
     }
 }
 
-/// The rail fold's slope for a source of `z_mohm`, counts per vcount in
-/// Q8: the shunt chain's counts per amp over the terminal tap's vcounts
-/// per volt, over the source. 1430 on the osc-dev-v006 board (1108.5
-/// counts/A, 248.3 vcounts/V) at 800 mOhm. Const-eval only.
+/// Returns the rail fold's slope for a source of `z_mohm`, in ccounts per
+/// vcount, Q8. It saturates at `u16::MAX`, and a source of 0 gives 0.
+///
+/// The slope is the shunt chain's counts per amp, over the terminal tap's
+/// vcounts per volt, over the source resistance. 1108.5 counts per amp and
+/// 248.3 vcounts per volt give 1430 at 800 mOhm.
+///
+/// # Panics
+///
+/// When `vdd_mv` is 0, or both divider legs are 0.
 pub const fn rail_fold_q8(
     z_mohm: u32,
     shunt_r_mohm: u16,
@@ -619,9 +653,16 @@ pub const fn rail_fold_q8(
     }
 }
 
-/// vcounts = mV x 4096 x bot / ((top + bot) x VDD), rounded: the rail as the
-/// motor-terminal tap reads it, the unit `vbus_counts` publishes. 794 for
-/// the 3200 mV burst cap on the osc-dev-v006 6K4/1K6 taps (4.028 mV/count).
+/// Returns `mv` millivolts in vcounts, rounded. That is a voltage as a
+/// divider tap reads it, the unit of `vbus_counts`. It saturates at
+/// `u16::MAX`.
+///
+/// vcounts = mV x 4096 x bot / ((top + bot) x VDD). 3200 mV through a
+/// 6.4 k / 1.6 k divider at 3300 mV is 794.
+///
+/// # Panics
+///
+/// When `vdd_mv` is 0, or both divider legs are 0.
 pub const fn vmotor_counts(mv: u16, div_top_ohm: u32, div_bot_ohm: u32, vdd_mv: u16) -> u16 {
     let num = mv as u64 * ADC_COUNTS_PER_VDD * div_bot_ohm as u64;
     let den = (div_top_ohm as u64 + div_bot_ohm as u64) * vdd_mv as u64;
@@ -666,7 +707,7 @@ mod tests {
     }
 
     #[test]
-    fn arm_b_rig_reproduces_the_count_seeds() {
+    fn a_33_mohm_chain_gives_its_count_seeds() {
         let d = ProtectionSeed::from_chain(&TEST_PROTECTION, 33, 15_000, 3300, 20_000, 10_000);
         assert_eq!(d.yield_current_counts, 154);
         assert_eq!(d.stall_release_counts, 55);
@@ -682,7 +723,8 @@ mod tests {
     }
 
     /// The soft limits as one write over stops at 100..=3000: 0 / 0 is off
-    /// and taken; every other pair, one side 0 among them, as before.
+    /// and taken, and every other pair, one side 0 among them, goes by the
+    /// rules.
     #[test]
     fn soft_limits_take_0_0_as_off_and_every_other_pair_by_the_rules() {
         use control_table::{Error, RegisterFile, ValidationKind};
@@ -703,7 +745,7 @@ mod tests {
         assert_eq!(write(2800, 200), refused);
         assert_eq!(write(50, 2800), refused);
         assert_eq!(write(200, 3100), refused);
-        // stops around 0: (0, 500) is a narrower travel and passes as before
+        // stops around 0: (0, 500) is a narrower travel and passes
         t.set(field::pos_phys::POS_MIN_PHYS_COUNTS, -100);
         assert_eq!(write(0, 500), Ok(()));
         assert_eq!(write(-50, 0), Ok(()));
@@ -743,7 +785,7 @@ mod tests {
         assert_eq!(current_counts(u16::MAX, u16::MAX, u16::MAX, 1), u16::MAX);
     }
 
-    /// The osc-dev-v006 chain: 60 mOhm, G 14.884, 3300 mV, 6K4 / 1K6 taps.
+    /// A chain of 60 mOhm, a gain of 14.884, 3300 mV and 6.4 k / 1.6 k taps.
     fn dev(p: ProtectionDefaults) -> Option<&'static str> {
         p.violation(60, 14_884, 3300, 6_400, 1_600)
     }
@@ -755,7 +797,7 @@ mod tests {
     }
 
     #[test]
-    fn the_dev_protection_defaults_pass_every_rule() {
+    fn the_test_defaults_pass_every_rule() {
         assert_eq!(dev(TEST_PROTECTION), None);
         TEST_PROTECTION.assert_valid(60, 14_884, 3300, 6_400, 1_600);
     }
@@ -770,7 +812,7 @@ mod tests {
         assert_eq!(dev(with(|p| p.stall_release_ma = 250)), UNFOLDS);
         assert_eq!(dev(with(|p| p.stall_release_ma = 400)), UNFOLDS);
         assert_eq!(dev(with(|p| p.stall_release_ma = 249)), None);
-        // Under in mA, equal in counts on the arm-B chain (61 and 61).
+        // Under in mA, equal in counts on a 33 mOhm chain (61 and 61).
         let p = ProtectionDefaults {
             yield_current_ma: 100,
             stall_release_ma: 99,

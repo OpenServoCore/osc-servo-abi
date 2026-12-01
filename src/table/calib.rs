@@ -1,9 +1,13 @@
+//! The CALIB region: what identification learned about the motor and the
+//! sensors, and the board's facts.
+
 use control_table::{Block, Section};
 
 use crate::table::config::ProtectionDefaults;
 
-/// The pot's mechanical stops in raw ADC counts: the ends of the angle map
-/// (`CalibKinematics`) and the domain a position table is validated against.
+/// The position sensor's mechanical stops in raw ADC counts. They are the
+/// ends of the angle map ([`CalibKinematics`]) and the range a position
+/// table is checked against.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct CalibPot {
@@ -11,12 +15,12 @@ pub struct CalibPot {
     pub raw_max: u16,
 }
 
-/// Sense-chain primitives the host converts raw counts with (protocol sec
-/// 5.5), as the board states them: divider legs in ohms, amplifier gain
-/// x1000. `vdd_mv` is the board's VDD at the chip pin - the v006 ADC
-/// reference is VDD itself. `tick_hz` is stamped at install from the same
-/// chip constant that programs TIM1; the window floors are board data in
-/// TIM1 ticks. `seed_calib_sense` stamps each word into its CALIB block.
+/// The sense-chain values a host converts raw counts with, as the board
+/// states them. Divider legs are in ohms and the amplifier gain is times
+/// 1000. `vdd_mv` is the board's VDD at the chip pin, which is also the
+/// ADC's reference. `tick_hz` is the control tick rate, and the window
+/// floors are in PWM timer ticks. `seed_calib_sense` writes each one into
+/// its CALIB block.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct CalibSense {
     pub shunt_r_mohm: u16,
@@ -29,39 +33,35 @@ pub struct CalibSense {
     pub v_window_min_ticks: u16,
 }
 
-/// Motor identification, firmware-shaped: the winding's resistance at
-/// 25.00 C (Q4.12 vcounts per ccount, never the value as measured: the
-/// host converts its measurement to 25.00 C with the board NTC's reading
-/// along copper's slope, `r(T) = r_q12 x (1 + ALPHA x (T - 25.00 C))`,
-/// `estimator::thermal::ALPHA_Q26`; 0 = never measured),
-/// reciprocal Ke (c/s per vcount Q6.10, estimator::bemf convention), fusion
-/// current gain (bakes Ts/J, Q3.13: rig B runs ~3.4 so Q0.16 saturated), the
-/// friction model (Coulomb ccounts, viscous Q0.16; the whole line is the
-/// observer's drag on its own speed and the velocity loop's feed-forward
-/// on the profile's; the Coulomb level is also the load past which the
-/// position hold keeps the current instead of parking), and forward Ke
-/// (vcounts per c/s Q4.12, the current loop's bemf decoupling feedforward).
-/// Forward and reciprocal Ke are both host-written: the chip has no divide
-/// to derive one from the other. SG90 scale ~0.28 vcounts per c/s (~1150
-/// stored); the u16 caps at 16, 57x headroom.
+/// What identification learned about the motor, in the form the firmware
+/// uses.
 ///
-/// Then the brush term (`estimator::bemf`): `r_brush_q12` the spinning
-/// brushes' resistance to a change in current beyond the winding's, in
-/// `r_q12`'s units and never raised along copper's slope, at most `r_q12`;
-/// `brush_cps` the speed it was identified at, c/s, where its weight is
-/// full. A 0 size, or a speed under `bemf::BRUSH_SPAN_CPS`, turns the term
-/// off.
-///
-/// Then the window term (`estimator::window::WindowTerm`): `g_window_q016`
-/// the motor's loss conductance across its inductance, counts of current
-/// per vcount, Q0.16, which the shunt's drive-window sample reads times
-/// `(1 - D) x V_bus` on top of the winding's current. 0 turns it off, as
-/// does a value over `g x r_q12 <= 2^25` or an unidentified winding.
-///
-/// `ke_uvs_per_rad` (Ke as the host states it) and `fric_breakaway_counts`
-/// (the breakaway friction, ccounts) are the identification's record,
-/// which the firmware never reads: they sit beside the words it does, so
-/// Ke and friction each read as one group.
+/// - `r_q12` is the winding's resistance at 25.00 C, in vcounts per ccount,
+///   Q4.12. 0 is never measured. A host converts its measurement to
+///   25.00 C along copper's slope, with the board NTC's reading.
+/// - `ke_vpc_q412` is Ke in vcounts per count per second, Q4.12, and
+///   `recip_ke_q610` is its reciprocal in counts per second per vcount,
+///   Q6.10. A host writes both, because the servo's chip has no divide
+///   instruction. A small hobby servo is near 0.28 vcounts per count per
+///   second, stored as about 1150.
+/// - `b_i_q313` is the observer's current gain, Ts / J included, Q3.13.
+/// - `fric_fc_counts` is the Coulomb friction in ccounts and
+///   `fric_fv_q016` the viscous friction, Q0.16. The firmware uses them as
+///   the drag in its observer and as the velocity loop's feedforward. The
+///   Coulomb level is also the load past which the position hold keeps its
+///   current.
+/// - `r_brush_q12` is the resistance of the spinning brushes to a change
+///   in current, beyond the winding's. It is in the units of `r_q12`, at
+///   most `r_q12`, and not raised with temperature. `brush_cps` is the
+///   speed it was identified at, where its weight is full. A size of 0, or
+///   a speed too low for the firmware to use, turns the term off.
+/// - `g_window_q016` is the motor's loss conductance across its
+///   inductance, in ccounts per vcount, Q0.16. 0 turns the term off, and
+///   so does an `r_q12` of 0 or a product `g_window_q016 x r_q12` over
+///   2^25.
+/// - `ke_uvs_per_rad`, Ke in microvolt seconds per radian, and
+///   `fric_breakaway_counts`, the breakaway friction in ccounts, are
+///   identification's record. The firmware never reads them.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct CalibMotor {
@@ -77,16 +77,17 @@ pub struct CalibMotor {
     pub r_brush_q12: u16,
     pub brush_cps: u16,
     pub g_window_q016: u16,
-    /// Ends the kernel's span on a word.
+    /// Reserved, so that the next block starts on a 4-byte boundary.
     #[ct_field(skip)]
     pub _rsvd_align: u16,
 }
 
-/// Count<->angle scale and gearing, pure host-facing metadata: firmware never
-/// reads it, the ISR stays in counts. Angles are centi-degrees at the pot
-/// stops raw_min/raw_max (which equal pos_min/max_phys); 0 cdeg is the
-/// servo's center, so a reader must not take `angle_min_cdeg` as 0.
-/// `gear_ratio_centi` is motor revs per output rev x100. All-zero = unset.
+/// The scale between counts and angle, and the gearing. It is for hosts,
+/// and the firmware never reads it. The two angles are in hundredths of a
+/// degree at the stops `raw_min` and `raw_max`, which are also the
+/// physical limits in CONFIG. 0 is the servo's center, so `angle_min_cdeg`
+/// is not 0. `gear_ratio_centi` is motor turns per output turn, times 100.
+/// All 0 is unset.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct CalibKinematics {
@@ -95,13 +96,13 @@ pub struct CalibKinematics {
     pub gear_ratio_centi: u16,
 }
 
-/// Supply-sense and thermistor board data (protocol sec 5.5), as the board
-/// states them: the direct rail divider legs, the NTC pull-up / R25 /
-/// beta, the nominal motor-terminal divider bias (the boot-measured value
-/// publishes in telemetry), and the VDD divider that makes that bias:
-/// terminal leg current moves the bias node under drive, and a host reading
-/// one terminal absolutely corrects for it from these legs.
-/// `seed_calib_sense` stamps each word into its CALIB block.
+/// The supply-sense and thermistor values of the board, as the board
+/// states them. They are the rail divider's legs, the NTC's pull-up, R25
+/// and beta, the nominal bias of the motor-terminal dividers, and the VDD
+/// divider that makes that bias. Current in a terminal leg moves the bias
+/// node under drive, so a host that reads one terminal alone corrects for
+/// it from these legs. The bias measured at boot is `vmotor_bias_counts`
+/// in TELEMETRY. `seed_calib_sense` writes each one into its CALIB block.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct CalibSenseExt {
     pub vbus_div_top_ohm: u16,
@@ -110,23 +111,28 @@ pub struct CalibSenseExt {
     pub ntc_r25_ohm: u16,
     pub ntc_beta: u16,
     pub vmotor_bias_nom_counts: u16,
-    /// Supply connector -> VSYS drop across the input Schottky at rest, mV,
-    /// so a host can estimate the pack voltage from `vbus_raw`.
+    /// The drop from the supply connector to the rail across the input
+    /// diode at rest, in mV, so a host can estimate the supply voltage from
+    /// `vbus_raw`.
     pub rail_drop_mv: u16,
     pub vmotor_bias_top_ohm: u16,
     pub vmotor_bias_bot_ohm: u16,
 }
 
-/// Winding estimate constants, host-written per servo and board:
-/// `th_rise_q016` the rotor node's rise over the board NTC per count
-/// squared of its heat and `th_rise2_q016` the body node's (centi-C,
-/// Q0.16 each: a thermal resistance times the winding's resistance, in
-/// the board's current counts; with the NTC on the can the body gain is
-/// 0 and the rotor node alone rides on it), then the board NTC's
-/// counts-to-centi-C quadratic about its reference point, derived by the
-/// host from `CalibSenseExt`'s beta constants (`estimator::thermal::
-/// NtcCfg`). No curve = no estimate (`t_winding_cc` reads its sentinel,
-/// under every cutoff); a curve with both gains 0 reads the NTC alone.
+/// The constants of the winding estimate, written by a host for each servo
+/// and board.
+///
+/// `th_rise_q016` is the rotor node's rise over the board NTC per count
+/// squared of its heat, and `th_rise2_q016` is the body node's. Both are in
+/// hundredths of a degree, Q0.16. Each is a thermal resistance times the
+/// winding's resistance, in the board's ccounts. With the NTC on the motor
+/// can the body gain is 0.
+///
+/// The other four are the board NTC's curve from counts to hundredths of a
+/// degree, a quadratic about a reference point. A host derives it from the
+/// NTC values in CALIB. With no curve there is no estimate, and
+/// `t_winding_cc` reads `i16::MIN`, which is under every cutoff. A curve
+/// with both gains at 0 reads the NTC alone.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct CalibThermal {
@@ -138,27 +144,27 @@ pub struct CalibThermal {
     pub ntc_k2_q24: u16,
 }
 
-/// The gear train's material, host-written by cal for hosts to pick limits
-/// from (a stop hold's current); firmware never reads it. 0 = unknown, the
-/// state of a servo never calibrated; 1 = plastic, 2 = metal.
+/// The gear train's material, written by calibration for hosts to pick
+/// limits from. The firmware never reads it. 0 is unknown, the state of a
+/// servo that was never calibrated. 1 is plastic and 2 is metal.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct CalibGear {
     pub gear_class: u8,
 }
 
-/// The ADC's wide codes, per board since the converter is the chip's:
-/// slot `k` belongs to code `(k << 8) | 0xff` on any channel and holds half
-/// the span the converter skips after that code, Q4 counts; 0 = no wide
-/// code there (`adc` module). Host-written by calibration.
+/// The ADC's wide codes, written by calibration. Slot `k` belongs to the
+/// code `(k << 8) | 0xff` on any channel. It holds half the span the
+/// converter skips after that code, in Q4 counts. 0 is no wide code there.
+/// See the [`adc`](crate::adc) module.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct CalibAdc {
     pub adc_wide_mid_q4: [u8; crate::adc::ADC_WIDE_SLOTS],
 }
 
-/// Where the board's NTC sits, the code CALIB `ntc_site` publishes. 0 is
-/// no site: an image older than the board facts block.
+/// Where the board's NTC sits, the code of CALIB `ntc_site`. A register
+/// value of 0 is no site.
 #[repr(u8)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum NtcSite {
@@ -176,10 +182,11 @@ pub struct CalibNtcSite {
     pub ntc_site: u8,
 }
 
-/// The board's stage 1 characterization, published for the host; the
-/// firmware reads none of it. Q15 ratio, Q4 ADC counts, milliohms and TIM1
-/// ticks (the Q4 lags too). `window_scale_q15` 0 states no characterization,
-/// and then every word is 0 (`CalibBoard::violation`).
+/// The characterization of the board's sense chain, published for hosts.
+/// The firmware reads none of it. `terminal_offset_q4` is in ADC counts,
+/// Q4. `crest_sample_ticks` and the lags are in PWM timer ticks, and the
+/// lags are Q4. A `window_scale_q15` of 0 says the board has none, and then
+/// every word is 0 ([`CalibBoard::violation`]).
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct Characterization {
     /// The drive window's V_on / i over the 100% window's.
@@ -204,33 +211,35 @@ pub const SETTLE_WORDS: usize = 24;
 /// Band width of `SettleGain`, 8 ticks.
 const SETTLE_BAND_SHIFT: u32 = 3;
 
-/// Board data: the inverse of the shunt amplifier's step response at the
-/// sample instant, by drive width. A window shorter than the amplifier
-/// takes to settle samples the shunt short of its plateau by a fraction
-/// the width alone fixes; the gain restores it.
+/// The inverse of the shunt amplifier's step response at the sample
+/// instant, by drive width. A drive window shorter than the amplifier's
+/// settling time samples the shunt short of its plateau, by a fraction
+/// that depends on the width alone. The gain restores it.
 #[derive(Copy, Clone)]
 pub struct SettleGain {
-    /// Drive width (TIM1 ticks) the first band starts at; narrower windows
-    /// take the first band.
+    /// The drive width, in PWM timer ticks, that the first band starts at.
+    /// A narrower window takes the first band.
     pub start_ticks: u16,
-    /// Q15 gain (1.0 = 32768) per 8-tick band from `start_ticks`; windows
-    /// past the last band read at unity.
+    /// The gain of each 8-tick band from `start_ticks`, Q15. A window past
+    /// the last band reads at 1.0.
     pub q15: &'static [u16],
 }
 
 impl SettleGain {
+    /// A gain of 1.0 at every width.
     pub const UNITY: Self = Self {
         start_ticks: 0,
         q15: &[],
     };
 
+    /// Returns the gain for a drive width of `drive_ticks`, Q15.
     pub fn q15_at(&self, drive_ticks: u32) -> u32 {
         let band = drive_ticks.saturating_sub(self.start_ticks as u32) >> SETTLE_BAND_SHIFT;
         self.q15.get(band as usize).map_or(1 << 15, |&g| g as u32)
     }
 }
 
-/// The board's NTC (protocol sec 5.5): its pull-up, R25 and beta.
+/// The board's NTC: its pull-up, R25 and beta.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct CalibNtc {
@@ -242,23 +251,24 @@ pub struct CalibNtc {
     pub ntc_beta: u16,
 }
 
-/// The board's supply (protocol sec 5.5): VDD at the chip pin, the input
-/// drop at rest, and the source a stall may sag the rail through.
+/// The board's supply: VDD at the chip pin, the input drop at rest, and the
+/// source a stall may sag the rail through.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct CalibSupply {
     #[ct_field(access = ro)]
     pub vdd_mv: u16,
-    /// Supply connector -> VSYS drop across the input Schottky at rest, mV,
-    /// so a host can estimate the pack voltage from `vbus_raw`.
+    /// The drop from the supply connector to the rail across the input
+    /// diode at rest, in mV, so a host can estimate the supply voltage from
+    /// `vbus_raw`.
     #[ct_field(access = ro)]
     pub rail_drop_mv: u16,
     #[ct_field(access = ro)]
     pub rail_source_mohm: u16,
 }
 
-/// The board's current sense (protocol sec 5.5): the shunt, the amplifier
-/// gain x1000, and the overcurrent trip CONFIG is seeded from.
+/// The board's current sense: the shunt, the amplifier gain times 1000, and
+/// the overcurrent trip CONFIG is seeded from.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct CalibCurrentSense {
@@ -272,9 +282,9 @@ pub struct CalibCurrentSense {
     pub oc_trip_us: u16,
 }
 
-/// The board's voltage sense (protocol sec 5.5): the rail and terminal
-/// divider legs, the VDD divider that biases the terminals and the bias it
-/// makes nominally (the boot-measured value publishes in telemetry).
+/// The board's voltage sense: the rail and terminal divider legs, the VDD
+/// divider that biases the terminals, and the bias it makes nominally. The
+/// bias measured at boot is `vmotor_bias_counts` in TELEMETRY.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct CalibVoltageSense {
@@ -294,11 +304,10 @@ pub struct CalibVoltageSense {
     pub vmotor_bias_nom_counts: u16,
 }
 
-/// The board's timing (protocol sec 5.5): the kernel rate and TIM1's period
-/// in compare counts, both stamped from the constant that programs TIM1
-/// (the period is the full scale of TEL `duty`, sec 5.6, and of the window
-/// floors), the bridge's shortest pulse, and the window floors in TIM1
-/// ticks.
+/// The board's timing: the control tick rate, the PWM period in timer
+/// ticks, the bridge's shortest pulse and the window floors in timer
+/// ticks. The period is the full scale of `duty_ticks` and of the window
+/// floors.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct CalibTiming {
@@ -314,9 +323,9 @@ pub struct CalibTiming {
     pub v_window_min_ticks: u16,
 }
 
-/// The board's settle table (0 past its last band) and its stage 1
-/// characterization (protocol sec 5.5), published for the host; the
-/// firmware reads none of it.
+/// The board's settle table, 0 past its last band, and its
+/// characterization. Both are published for hosts, and the firmware reads
+/// none of it.
 #[repr(C)]
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Block)]
 pub struct CalibCharacterization {
@@ -342,11 +351,9 @@ pub struct CalibCharacterization {
     pub shunt_settle_q4: u16,
 }
 
-/// The board facts a host takes off the servo that no other register holds
-/// (protocol sec 5.5): the bridge's shortest pulse, the protection defaults
-/// CONFIG is seeded from, the settle table and the stage 1
-/// characterization. Stamped at install after the calib overlay, each into
-/// its CALIB block; the firmware never reads them.
+/// The board facts that `seed_calib_board` writes: the bridge's shortest
+/// pulse, the protection defaults CONFIG is seeded from, the settle table
+/// and the characterization. The firmware never reads them back.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct CalibBoard {
     pub bridge_min_ticks: u16,
@@ -357,8 +364,10 @@ pub struct CalibBoard {
 }
 
 impl CalibBoard {
-    /// The block from the board's values, which [`Self::assert_valid`]
-    /// holds to CALIB's words. Const-eval only.
+    /// Makes the block from the board's values. It keeps the first
+    /// [`SETTLE_WORDS`] settle bands and the low 16 bits of
+    /// `rail_source_mohm`, so the caller checks the values with
+    /// [`Self::violation`] first.
     pub const fn from_board(
         bridge_min_ticks: u16,
         settle: &SettleGain,
@@ -391,8 +400,7 @@ impl CalibBoard {
         }
     }
 
-    /// The rule the board's values break as CALIB words, or None.
-    /// Const-eval only.
+    /// Returns the rule the board's values break as CALIB words, or `None`.
     pub const fn violation(
         settle: &SettleGain,
         protection: &ProtectionDefaults,
@@ -433,7 +441,8 @@ impl CalibBoard {
         None
     }
 
-    /// Compile-time call site: the board's `run!` and the sim's mirror.
+    /// Panics with the rule [`Self::violation`] returns. In a `const` this
+    /// fails the build.
     pub const fn assert_valid(
         settle: &SettleGain,
         protection: &ProtectionDefaults,
@@ -445,8 +454,9 @@ impl CalibBoard {
     }
 }
 
-/// Calibration section: always writable (normal field validation applies),
-/// volatile until persisted -- persistence is SAVE's job, not a write gate.
+/// The CALIB region. A write to the calibration is always allowed and
+/// changes the live table only, until MGMT SAVE stores it (protocol
+/// sec 8.4).
 #[repr(C)]
 #[derive(Section)]
 #[ct_section(

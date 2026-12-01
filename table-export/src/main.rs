@@ -1,8 +1,7 @@
-//! Walks `ControlTable::FIELDS` and writes a device-description JSON to
-//! `<root>/<model>/<major>.<minor>.json`: a descriptor names one table
-//! layout, and patch never changes the table. Checked-in output lives under
-//! the abi's `descriptors/`; CI regenerates and diffs it to catch drift from the
-//! control table.
+//! Walks `ControlTable::FIELDS` and writes the descriptor of the current
+//! layout to `<root>/<model>/<major>.<minor>.json`. The checked-in files
+//! are in the repository's `descriptors` folder. CI runs this tool and
+//! fails when its output differs from the file checked in.
 
 use control_table::descriptor::FieldKind;
 use osc_servo_abi::models::{MODEL_OSC_SERVO, class_name, model_class};

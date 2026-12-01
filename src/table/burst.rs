@@ -1,24 +1,25 @@
-//! BURST region: readback surface for the high-rate shunt capture. The buffer
-//! is `BURST_LEN` raw codes, frame by frame: the shunt, then each extra
-//! channel `control.burst.burst_chans` selected (`chans::INTERLEAVE` puts a shunt
-//! ahead of every extra). That is far past the `MAX_PAYLOAD` reply ceiling,
-//! so it is exposed as a paged span instead of a field: the
-//! host selects `control.burst.burst_page` and one READ from the section base
-//! returns that page plus the per-page header. `burst_chans_echo` / `burst_frame_len` sit
-//! past that READ and hold for the whole capture. All-RO; the chip is the
-//! sole writer.
+//! The BURST region, the readback of a high-rate shunt capture.
 //!
-//! The page handshake carries no lock. The copier writes `burst_page_echo =
-//! PAGE_MID_COPY`, then the samples, then `burst_page_echo = page`; the reply
-//! snapshot reads offset 0 first, so an observed `burst_page_echo == page` proves
-//! the samples behind it belong to that page. Any interleave reads back
-//! `PAGE_MID_COPY` or the previous page and the host retries.
+//! A capture is `BURST_LEN` raw ADC codes, frame by frame. A frame is the
+//! shunt and then each extra channel that `burst_chans` selected. The
+//! capture is larger than one reply, so the region shows it one page at a
+//! time. The host picks a page with `burst_page` in CONTROL, and one READ
+//! from the region's base returns that page with its header. The fields
+//! `burst_chans_echo` and `burst_frame_len` sit past that READ and hold for
+//! the whole capture. The region is read-only.
+//!
+//! The page handshake takes no lock. The firmware writes [`PAGE_MID_COPY`]
+//! to `burst_page_echo`, then the samples, then the page number. A READ
+//! takes the fields in address order, so a `burst_page_echo` that equals
+//! the page the host asked for means the samples behind it are that
+//! page's. Any other value means a copy was under way, and the host reads
+//! again.
 
 use control_table::{Block, Section};
 
-/// Samples per capture: a whole number of pages, and at the 1.083 us
-/// conversion period a ~1.04 ms window. Divisible by every `frame_len`, and so
-/// is its half, the step sample.
+/// Samples per capture, a whole number of pages. At the ADC's conversion
+/// period of 1.083 us it is a window of about 1.04 ms. Every frame length
+/// divides it and its half, where the step is.
 pub const BURST_LEN: usize = 960;
 /// Samples per readback page: 240 B, which with the header fits one 252 B reply.
 pub const PAGE_SAMPLES: usize = 120;
@@ -28,8 +29,7 @@ pub const PAGES: usize = BURST_LEN / PAGE_SAMPLES;
 /// `burst_page_echo` while the copier is mid-page: matches no valid page.
 pub const PAGE_MID_COPY: u8 = 0xFF;
 
-/// `burst_state` values. Plain consts, not an `Enum` derive: the field is RO, so no
-/// discriminant validation ever runs on it and a u8 cannot be made unsound.
+/// The values of `burst_state`.
 pub mod state {
     pub const IDLE: u8 = 0;
     pub const ARMED: u8 = 1;
@@ -38,11 +38,11 @@ pub mod state {
     pub const REJECTED: u8 = 4;
 }
 
-/// `control.burst.burst_chans` bits. The shunt is always slot 0 of a frame; the
-/// selected extras follow in bit order. `INTERLEAVE` puts another shunt slot
-/// ahead of every extra after the first, so the shunt keeps every second
-/// conversion however many extras ride along: `VMOTOR_A | VMOTOR_B |
-/// INTERLEAVE` is the frame shunt, A, shunt, B.
+/// The bits of `burst_chans`. The shunt is slot 0 of every frame, and the
+/// selected extras follow in bit order. `INTERLEAVE` puts one more shunt
+/// slot ahead of every extra after the first, so the shunt keeps every
+/// second conversion. `VMOTOR_A | VMOTOR_B | INTERLEAVE` is the frame
+/// shunt, A, shunt, B.
 pub mod chans {
     pub const VMOTOR_A: u8 = 1 << 0;
     pub const VMOTOR_B: u8 = 1 << 1;
@@ -52,7 +52,7 @@ pub mod chans {
     pub const ALL: u8 = EXTRAS | INTERLEAVE;
 }
 
-/// Conversions per frame for a `chans` mask.
+/// Returns the conversions per frame for a `chans` mask.
 #[inline]
 pub const fn frame_len(mask: u8) -> u8 {
     let n = (mask & chans::EXTRAS).count_ones() as u8;
@@ -66,16 +66,16 @@ pub const fn frame_len(mask: u8) -> u8 {
 /// The widest frame: a shunt ahead of every extra.
 pub const FRAME_MAX: usize = frame_len(chans::ALL) as usize;
 
-/// `burst_start_dir` / `burst_restore_dir` encoding: the TIM1 CTLR1.DIR bit verbatim, so
-/// the published byte reads as the silicon does. Under center-aligned PWM DOWN
-/// is the crest-to-trough half, which is where a peak scan's TC lands.
+/// The values of `burst_start_dir` and `burst_restore_dir`: the direction
+/// bit of the PWM timer as the chip holds it. With center-aligned PWM,
+/// `DOWN` is the half from the crest to the trough.
 pub mod dir {
     pub const UP: u8 = 0;
     pub const DOWN: u8 = 1;
 }
 
-/// Sample index range `[start, end)` of readback `page`; `None` past the last
-/// page (sec 5.3: `range`).
+/// Returns the sample index range `[start, end)` of readback `page`, or
+/// `None` past the last page.
 #[inline]
 pub const fn page_span(page: u8) -> Option<(usize, usize)> {
     if page as usize >= PAGES {
@@ -85,13 +85,13 @@ pub const fn page_span(page: u8) -> Option<(usize, usize)> {
     Some((at, at + PAGE_SAMPLES))
 }
 
-/// One READ from the section base returns `burst_samples` for the selected page and
-/// every per-page header word, so a host never has to correlate two replies.
-/// `burst_step_index` is measured from the DMA counter at the step, not assumed;
-/// `burst_start_cnt` / `burst_start_dir` / `burst_pwm_period_ticks` cross-check the trace's own PWM
-/// edges, which are the ruler. `burst_restore_dir` is a constant DOWN, the geometry
-/// the restore builds (crest scan second, trough slots at offset 0); it is not
-/// measured.
+/// One page of the capture and its header. One READ from the region's base
+/// returns the samples of the selected page and every header word of the
+/// page. `burst_step_index` is the sample at which the duty step happened,
+/// as measured. `burst_start_cnt`, `burst_start_dir` and
+/// `burst_pwm_period_ticks` place the capture on the PWM period, as a check
+/// on the PWM edges in the trace. `burst_restore_dir` is always `DOWN` and
+/// is not measured.
 #[repr(C)]
 #[derive(Copy, Clone, Block)]
 pub struct BurstWindow {
@@ -121,6 +121,7 @@ pub struct BurstWindow {
     pub _rsvd: [u8; 2],
 }
 
+/// The BURST region.
 #[repr(C)]
 #[derive(Section)]
 #[ct_section(
@@ -153,8 +154,8 @@ mod tests {
         );
     }
 
-    /// The published dir byte is the TIM1 CTLR1.DIR bit, not a re-encoding:
-    /// a host comparing against the reference manual must be right.
+    /// The dir byte is the timer's own direction bit, so a host can compare
+    /// it against the chip's reference manual.
     #[test]
     fn dir_encoding_is_the_timer_bit() {
         assert_eq!((dir::UP, dir::DOWN), (0, 1));
