@@ -3,11 +3,13 @@
 
 pub mod adc;
 pub mod baud;
+pub mod board;
 pub mod descriptors;
 pub mod models;
 pub mod pos_lut;
 pub mod table;
 pub mod tel;
+pub mod units;
 pub mod version;
 
 /// The servo's control tick rate in Hz. The table's times in control ticks

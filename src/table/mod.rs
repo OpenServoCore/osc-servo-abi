@@ -13,9 +13,10 @@ pub use calib::NtcSite;
 pub use config::StallResponse;
 pub use control::Mode;
 
+use crate::board::{CalibBoard, CalibSense, CalibSenseExt, ConfigDefaults, ProtectionSeed};
 use burst::BurstRegs;
-use calib::{CalibBoard, CalibRegs, CalibSense, CalibSenseExt};
-use config::{ConfigCommon, ConfigDefaults, ConfigRegs, ProtectionSeed};
+use calib::CalibRegs;
+use config::{ConfigCommon, ConfigRegs};
 use control::ControlRegs;
 use control_table::Table;
 use identity::IdentityRegs;
