@@ -1,39 +1,4 @@
-//! Host-visible register state as a flat 1024-byte map. Sections carve
-//! contiguous byte ranges; every address in `[0, 1024)` reads back (reserved
-//! and skip bytes read as stored: an overlaid image may carry other bytes
-//! there; SAVE writes the CONFIG and CALIB ones as zero). Writes to
-//! non-writable bytes fail with `Error::Access`; addresses past the map end
-//! fail with `DataRange`.
-//!
-//!   IDENTITY  0x000..0x010  ( 16 B) - RO, stamped at boot, never saved
-//!   TELEMETRY 0x010..0x0D0  (192 B) - RO from host but the clearable counters
-//!   CONTROL   0x0D0..0x150  (128 B) - RW volatile
-//!   CONFIG    0x150..0x1C0  (112 B) - persistent via MGMT SAVE
-//!   CALIB     0x1C0..0x2C0  (256 B) - persistent via MGMT SAVE, own image
-//!   PROFILE   0x2C0..0x300  ( 64 B) - read-profile span words (sec 5.2),
-//!                                     saved with CONFIG
-//!   BURST     0x300..0x400  (256 B) - RO paged shunt-capture readback
-//!
-//! Everything a SAVE keeps is one run, `CONFIG_BASE_ADDR..BURST_BASE_ADDR`;
-//! everything in front of it is live.
-//!
-//! Owners go through `get`/`set` on the storage cell, one whole field per
-//! load or store, and never form `&T` into the shared table.
-//!
-//! Three common register blocks (protocol sec 5.4) sit at their regions'
-//! fronts: identity `0x000..0x010`, TELEMETRY-COMMON `0x010..0x030` and
-//! CONFIG-COMMON `0x150..0x160`, the registers every node carries at fixed
-//! addresses so model-agnostic tooling works on any node. Extension fills
-//! their reserved slots, announced by `capability_flags` bits. A write over
-//! `id` or `baud_rate_idx` applies after its reply. The identity block alone
-//! keeps its address across firmware versions, so a host of any version
-//! names the firmware of any servo from it.
-//!
-//! The layout is named by [`LAYOUT_MAJOR`] and [`LAYOUT_MINOR`], the
-//! firmware's major.minor: MAJOR bumps on a breaking table change (a field
-//! moved, removed, retyped, or its access changed), MINOR on an additive
-//! one, and PATCH leaves the table untouched. While MAJOR is 0 a minor is a
-//! whole layout, which may move any field, the common blocks included.
+#![doc = include_str!("../../docs/table.md")]
 
 pub mod burst;
 pub mod calib;

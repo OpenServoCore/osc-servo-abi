@@ -2,30 +2,19 @@
 
 osc-servo-abi is a `no_std` Rust crate that describes the osc-servo, the OpenServoCore smart servo, as a host sees it on the bus. It holds the servo's control table, the constants the table's rules are stated in, and the values its identity registers carry. The servo firmware and the host tools both build on it, so they agree on every address.
 
-The control table is the servo's 1024-byte register map. It is split into seven regions:
-
-| Region | Addresses | Use |
-|---|---|---|
-| IDENTITY | `0x000..0x010` | Read-only. The model number, firmware version and capability bits. |
-| TELEMETRY | `0x010..0x0D0` | Read-only, apart from the counters a host clears. |
-| CONTROL | `0x0D0..0x150` | Read-write, not saved. |
-| CONFIG | `0x150..0x1C0` | Read-write, saved by MGMT SAVE. |
-| CALIB | `0x1C0..0x2C0` | The calibration and the board's facts, saved by MGMT SAVE in an image of its own. The board facts are read-only. |
-| PROFILE | `0x2C0..0x300` | The read-profile span words, saved with CONFIG. |
-| BURST | `0x300..0x400` | Read-only, the paged readback of a shunt capture. |
-
-The table is defined with the [control-table](https://github.com/OpenServoCore/control-table) derives, so each field has an address, a width, an access mode and its value rules. The bus frames are built and parsed with [osc-protocol](https://github.com/OpenServoCore/osc-protocol). This crate adds what is particular to the osc-servo:
-
-- `table`: `ControlTable`, its regions and blocks, the generated `addr` and `field` modules, the defaults CONFIG boots with and the methods the firmware seeds the table with at boot.
-- `baud`: the four bus rates the servo offers.
-- `tel`: the servo's TEL limits and the check a burst row has to pass.
-- `models` and `version`: the model numbers and the packed firmware version the identity block reports.
-- `adc` and `pos_lut`: the ADC code domain and the position table's grid, which some field rules are stated in.
-- `descriptors`: the JSON descriptions of each table layout, described below.
-
 It was built for [OpenServoCore](https://github.com/OpenServoCore), an open smart servo project.
 
-## Usage
+What it has:
+
+- The control table, a map of 1024 bytes in seven regions, with the address, width, access and value rules of every field.
+- The defaults the servo's configuration boots with, and the methods the firmware fills the table with at boot.
+- The four bus rates the servo offers and its limits on a telemetry burst.
+- The model numbers and the packed firmware version of the identity registers.
+- A JSON descriptor of each table layout, for tools in other languages.
+
+The table is defined with the [control-table](https://github.com/OpenServoCore/control-table) derives, and that crate has the methods that read and write it. The bus frames are built and parsed with [osc-protocol](https://github.com/OpenServoCore/osc-protocol).
+
+## Getting started
 
 The crate is not on crates.io yet, so add it as a git dependency:
 
@@ -35,6 +24,8 @@ osc-servo-abi = { git = "https://github.com/OpenServoCore/osc-servo-abi", branch
 ```
 
 The crate takes `control-table` and `osc-protocol` from the `main` branch of their repositories. A project that depends on either of them as well names it the same way, so that Cargo builds one copy of each.
+
+It builds on stable Rust 1.92 or newer and has no feature flags.
 
 ## Example
 
@@ -52,34 +43,40 @@ assert_eq!(MODEL_OSC_SERVO, 0x0101);
 assert_eq!((LAYOUT_MAJOR, LAYOUT_MINOR), (0, 2));
 ```
 
-## Layout versions
+## Concepts
 
-A table layout is named by `LAYOUT_MAJOR` and `LAYOUT_MINOR`, which are the major and minor of the firmware version. A breaking change to the table raises the major, an added field raises the minor, and the patch number never changes the table. While the major is 0, each minor is a layout of its own and may move any field. The identity block is the exception. It is at `0x000` in every layout, so a host can read the firmware version of any servo before it knows the layout.
+The guide is in [`docs`](docs), one file per topic. `cargo doc --open` shows the same text with links to every item.
 
-## Descriptors
-
-The `descriptors` folder holds one JSON file per layout, at `descriptors/<model>/<major>.<minor>.json`. A descriptor lists every field with its name, address, width, access, kind, bounds and enum values, so a tool in another language can read and write the table without this crate. `descriptors::ALL` holds the same files as text for Rust hosts. A file is never changed once a newer layout exists.
-
-The `table-export` tool in this repository writes the file of the current layout:
-
-```sh
-cargo run -p table-export -- descriptors
-```
-
-CI runs it and fails if the file differs from the one checked in. It also checks that a change to the table comes with the version bump the rules above ask for.
-
-## Rules for the firmware
-
-The `seed_*` methods on `ControlTableCell` write the table at boot, before any interrupt can touch it. The caller has to be the only writer while they run. `seed_calib_board` is `unsafe` because it borrows the table mutably for the length of the call.
-
-## Toolchain
-
-It builds on stable Rust 1.92 or newer.
+| Topic | What it covers |
+|-------|----------------|
+| [Overview](docs/overview.md) | The modules, and where the crate holds what the protocol leaves to each device. |
+| [The control table](docs/table.md) | The regions, the common blocks, the layout versions, the units of the fields, and how the firmware seeds the table at boot. |
+| [Descriptors](docs/descriptors.md) | The JSON files, how a host picks one for a servo, and the tool that writes them. |
 
 ## Status
 
-This is pre-1.0 and the API will still change.
+The crate is pre-1.0 and its API can still change. [CHANGELOG.md](CHANGELOG.md) lists what each release has.
+
+## Contributing
+
+Bug reports and pull requests are welcome on [GitHub](https://github.com/OpenServoCore/osc-servo-abi). CI runs these on every pull request, and they can be run locally first:
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo test --workspace --release
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+cargo run -p table-export -- descriptors
+```
+
+- The last command writes the descriptor of the current layout. CI fails when the file differs from the one checked in.
+- CI also runs the tests on Rust 1.92 and under Miri (`cargo +nightly miri test -p osc-servo-abi`), and builds for `riscv32imc-unknown-none-elf` and `thumbv6m-none-eabi`.
+- Docs are written in the third person and the present tense.
+- A commit subject is `area: lowercase imperative`, like `config: add a speed ceiling`.
 
 ## License
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT) at your option.
+
+Unless stated otherwise, any contribution submitted for inclusion in this work is licensed as above, without any additional terms or conditions.
