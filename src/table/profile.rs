@@ -11,32 +11,83 @@
 use control_table::{Block, Section};
 
 /// Profile slots in the region.
-pub const PROFILE_SLOTS: u8 = 4;
+pub const PROFILE_SLOTS: usize = 4;
 /// Span words per slot.
 pub const SPANS_PER_SLOT: usize = 8;
 
-/// Packs a span word. The caller keeps `addr` at or under 1023 and `count`
-/// at or under 63. A larger `addr` loses its high bits, and a larger
-/// `count` is cut to its low 6 bits.
-#[inline]
-pub const fn span_word(addr: u16, count: u8) -> u16 {
-    (addr << 6) | (count as u16 & 0x3F)
-}
+/// A span word, `[addr:10][count:6]`, the address in the high bits. It is
+/// the type `get` and `set` take for an element of `profile_words`. Every
+/// `u16` is a word, and [`from_bits`](Self::from_bits) and
+/// [`to_bits`](Self::to_bits) convert without a check.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Default)]
+pub struct SpanWord(u16);
 
-/// Unpacks a span word to `(addr, count)`. Returns `None` for a disabled
-/// word.
-#[inline]
-pub const fn span_of(word: u16) -> Option<(u16, u16)> {
-    let count = word & 0x3F;
-    if count == 0 {
-        return None;
+impl SpanWord {
+    /// The word with a count of 0, which the slot skips.
+    pub const DISABLED: Self = Self(0);
+    /// The highest address a word holds.
+    pub const ADDR_MAX: u16 = 0x3FF;
+    /// The highest count a word holds.
+    pub const COUNT_MAX: u8 = 0x3F;
+
+    /// Returns the word of `count` bytes from `addr`, or `None` when `addr`
+    /// is over [`ADDR_MAX`](Self::ADDR_MAX) or `count` over
+    /// [`COUNT_MAX`](Self::COUNT_MAX). A count of 0 gives a disabled word.
+    #[inline]
+    pub const fn new(addr: u16, count: u8) -> Option<Self> {
+        if addr > Self::ADDR_MAX || count > Self::COUNT_MAX {
+            return None;
+        }
+        Some(Self(addr << 6 | count as u16))
     }
-    Some((word >> 6, count))
+
+    /// Returns the word with the bits `bits`.
+    #[inline]
+    pub const fn from_bits(bits: u16) -> Self {
+        Self(bits)
+    }
+
+    /// Returns the bits of the word.
+    #[inline]
+    pub const fn to_bits(self) -> u16 {
+        self.0
+    }
+
+    /// Returns the table address of the span, the high 10 bits.
+    #[inline]
+    pub const fn addr(self) -> u16 {
+        self.0 >> 6
+    }
+
+    /// Returns the bytes of the span, the low 6 bits. 0 is a disabled
+    /// word.
+    #[inline]
+    pub const fn count(self) -> u8 {
+        (self.0 & Self::COUNT_MAX as u16) as u8
+    }
+
+    /// Returns `(addr, count)`, or `None` for a disabled word.
+    #[inline]
+    pub const fn span(self) -> Option<(u16, u8)> {
+        match self.count() {
+            0 => None,
+            count => Some((self.addr(), count)),
+        }
+    }
 }
 
-/// Splits a span word into `(addr, count)`, a disabled word included.
-pub const fn span_split(word: u16) -> (u16, u8) {
-    (word >> 6, (word & 0x3F) as u8)
+impl From<u16> for SpanWord {
+    #[inline]
+    fn from(bits: u16) -> Self {
+        Self(bits)
+    }
+}
+
+impl From<SpanWord> for u16 {
+    #[inline]
+    fn from(word: SpanWord) -> u16 {
+        word.0
+    }
 }
 
 /// Returns the table address of the first span word of `slot`.
@@ -48,8 +99,11 @@ pub const fn slot_addr(slot: u8) -> u16 {
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Block)]
 pub struct ProfileSlots {
-    /// The span words, [`SPANS_PER_SLOT`] per slot from slot 0 on.
-    pub profile_words: [u16; PROFILE_SLOTS as usize * SPANS_PER_SLOT],
+    /// The span words, [`SPANS_PER_SLOT`] per slot from slot 0 on. `get`
+    /// and `set` take an element as a [`SpanWord`], and the plain table
+    /// holds its bits.
+    #[ct_field(as = SpanWord)]
+    pub profile_words: [u16; PROFILE_SLOTS * SPANS_PER_SLOT],
 }
 
 /// The PROFILE region.
@@ -70,33 +124,64 @@ mod tests {
 
     /// The word is `[addr:10][count:6]`, the address in the high bits.
     #[test]
-    fn span_word_puts_the_address_over_the_count() {
-        assert_eq!(span_word(0x208, 63), 0x823F);
-        assert_eq!(span_word(1, 0), 1 << 6);
-        assert_eq!(span_word(0, 1), 1);
+    fn a_word_puts_the_address_over_the_count() {
+        let bits = |a, c| SpanWord::new(a, c).unwrap().to_bits();
+        assert_eq!(bits(0x208, 63), 0x823F);
+        assert_eq!(bits(1, 0), 1 << 6);
+        assert_eq!(bits(0, 1), 1);
         assert_eq!((PROFILE_SLOTS, SPANS_PER_SLOT), (4, 8));
     }
 
     #[test]
-    fn span_word_packs_and_unpacks() {
-        assert_eq!(span_of(span_word(0x0200, 8)), Some((0x0200, 8)));
-        assert_eq!(span_of(span_word(1023, 63)), Some((1023, 63)));
-        assert_eq!(span_of(span_word(1, 1)), Some((1, 1)));
+    fn a_word_packs_and_unpacks() {
+        for (addr, count) in [(0x0200, 8), (1023, 63), (1, 1), (0x208, 0)] {
+            let w = SpanWord::new(addr, count).unwrap();
+            assert_eq!((w.addr(), w.count()), (addr, count));
+            assert_eq!(SpanWord::from(u16::from(w)), w);
+            assert_eq!(SpanWord::from_bits(w.to_bits()), w);
+        }
+        assert_eq!(SpanWord::new(0x0200, 8).unwrap().span(), Some((0x0200, 8)));
         // count 0 = disabled, at any address.
-        assert_eq!(span_of(span_word(0x0200, 0)), None);
-        assert_eq!(span_of(0), None);
+        assert_eq!(SpanWord::new(0x0200, 0).unwrap().span(), None);
+        assert_eq!(SpanWord::DISABLED.span(), None);
+        assert_eq!(SpanWord::default(), SpanWord::DISABLED);
     }
 
+    /// A part that does not fit its bits gives no word, so no address or
+    /// count is cut.
     #[test]
-    fn profile_span_word_round_trips() {
-        assert_eq!(span_split(span_word(0x208, 63)), (0x208, 63));
-        assert_eq!(span_split(span_word(1023, 1)), (1023, 1));
-        assert_eq!(span_split(span_word(0x200, 0)), (0x200, 0));
+    fn a_part_past_its_bits_gives_no_word() {
+        assert_eq!(SpanWord::new(1024, 1), None);
+        assert_eq!(SpanWord::new(0, 64), None);
+        assert!(SpanWord::new(SpanWord::ADDR_MAX, SpanWord::COUNT_MAX).is_some());
+        assert_eq!(SpanWord::from_bits(u16::MAX).addr(), SpanWord::ADDR_MAX);
+        assert_eq!(SpanWord::from_bits(u16::MAX).count(), SpanWord::COUNT_MAX);
+    }
+
+    /// The firmware moves an element as a word, and the plain table and a
+    /// host read hold its bits.
+    #[test]
+    fn profile_words_are_moved_as_span_words() {
+        use crate::table::{ControlTableCell, addr, field};
+        use control_table::RegisterFile;
+
+        let t = ControlTableCell::new();
+        let w = SpanWord::new(0x150, 4).unwrap();
+        t.set(field::profile::slots::PROFILE_WORDS.at(9).unwrap(), w);
+        assert_eq!(
+            t.get(field::profile::slots::PROFILE_WORDS.at(9).unwrap()),
+            w
+        );
+        let mut bytes = [0u8; 2];
+        t.read(addr::profile::slots::PROFILE_WORDS + 18, &mut bytes)
+            .unwrap();
+        assert_eq!(u16::from_le_bytes(bytes), w.to_bits());
+        assert_eq!(t.into_inner().profile.slots.profile_words[9], w.to_bits());
     }
 
     #[test]
     fn profile_slots_tile_the_region_exactly() {
         assert_eq!(slot_addr(0), 0x2C0);
-        assert_eq!(slot_addr(PROFILE_SLOTS), 0x300);
+        assert_eq!(slot_addr(PROFILE_SLOTS as u8), 0x300);
     }
 }
