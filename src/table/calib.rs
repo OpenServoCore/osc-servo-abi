@@ -142,8 +142,71 @@ pub struct CalibThermal {
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Block)]
 pub struct CalibGear {
-    /// The gear class: 0 unknown, 1 plastic, 2 metal.
+    /// The [`GearClass`] code: 0 unknown, 1 plastic, 2 metal.
     pub gear_class: u8,
+}
+
+/// The gear train's material, the code of CALIB `gear_class`.
+///
+/// The field is a `u8`, so the table takes any byte there. A byte that is
+/// no code reads as [`GearClass::Unknown`], as the 0 of a servo that was
+/// never calibrated does.
+#[repr(u8)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Default)]
+pub enum GearClass {
+    /// The material is not known.
+    #[default]
+    Unknown = 0,
+    /// Plastic gears.
+    Plastic = 1,
+    /// Metal gears.
+    Metal = 2,
+}
+
+impl GearClass {
+    /// Every class, in code order.
+    pub const ALL: [Self; 3] = [Self::Unknown, Self::Plastic, Self::Metal];
+
+    /// Returns the class with the code `code`, and `Unknown` for a byte
+    /// that is no code.
+    pub const fn from_u8(code: u8) -> Self {
+        match code {
+            1 => Self::Plastic,
+            2 => Self::Metal,
+            _ => Self::Unknown,
+        }
+    }
+
+    /// Returns the class's code, the `gear_class` value.
+    pub const fn as_u8(self) -> u8 {
+        self as u8
+    }
+
+    /// Returns the class's name in lowercase: `unknown`, `plastic` or
+    /// `metal`.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::Plastic => "plastic",
+            Self::Metal => "metal",
+        }
+    }
+}
+
+impl From<u8> for GearClass {
+    /// Returns the class with the code `code`, as [`GearClass::from_u8`]
+    /// does.
+    #[inline]
+    fn from(code: u8) -> Self {
+        Self::from_u8(code)
+    }
+}
+
+impl From<GearClass> for u8 {
+    #[inline]
+    fn from(class: GearClass) -> u8 {
+        class.as_u8()
+    }
 }
 
 /// The ADC's wide codes, written by calibration. Slot `k` belongs to the
@@ -375,4 +438,47 @@ pub struct CalibRegs {
     /// Reserved.
     #[ct_section(skip)]
     pub _rsvd_tail: [u8; 82],
+}
+
+#[cfg(test)]
+mod tests {
+    use super::GearClass;
+
+    /// The code is what calibration stores, so each class keeps its number
+    /// and every other byte reads unknown.
+    #[test]
+    fn each_gear_class_keeps_its_code() {
+        let classes = [
+            (0, GearClass::Unknown, "unknown"),
+            (1, GearClass::Plastic, "plastic"),
+            (2, GearClass::Metal, "metal"),
+        ];
+        for (code, class, name) in classes {
+            assert_eq!(class.as_u8(), code);
+            assert_eq!(u8::from(class), code);
+            assert_eq!(GearClass::from_u8(code), class);
+            assert_eq!(GearClass::from(code), class);
+            assert_eq!(class.name(), name);
+        }
+        assert_eq!(GearClass::ALL.map(GearClass::as_u8), [0, 1, 2]);
+        for code in 3..=u8::MAX {
+            assert_eq!(GearClass::from_u8(code), GearClass::Unknown);
+        }
+        assert_eq!(GearClass::default(), GearClass::Unknown);
+    }
+
+    /// The class is a host's reading of the field, so the field stays a
+    /// `u8` that takes any byte, as the 0.2 descriptor states it.
+    #[test]
+    fn the_gear_class_field_stays_a_plain_byte() {
+        use crate::table::ControlTable;
+        use control_table::descriptor::FieldKind;
+
+        let d = ControlTable::FIELDS
+            .iter()
+            .find(|d| d.name == "gear_class")
+            .unwrap();
+        assert!(matches!(d.kind, FieldKind::Uint));
+        assert_eq!((d.width, d.min, d.max, d.writable), (1, None, None, true));
+    }
 }
