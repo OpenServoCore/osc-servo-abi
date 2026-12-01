@@ -4,6 +4,7 @@
 //! fails when its output differs from the file checked in.
 
 use control_table::descriptor::{EnumVariant, FieldKind, FlagDesc};
+use osc_servo_abi::descriptors::FORMAT;
 use osc_servo_abi::models::{MODEL_OSC_SERVO, class_name, model_class};
 use osc_servo_abi::table::{ControlTable, LAYOUT_MAJOR, LAYOUT_MINOR};
 use serde::Serialize;
@@ -49,6 +50,9 @@ struct Descriptor {
     generator: &'static str,
     fields: Vec<Field>,
 }
+
+// Every kind rule below is written for format 2.
+const _: () = assert!(FORMAT == 2);
 
 fn build_descriptor() -> Descriptor {
     let fields = ControlTable::FIELDS
@@ -119,7 +123,7 @@ fn build_descriptor() -> Descriptor {
 
     let (firmware_major, firmware_minor) = (LAYOUT_MAJOR, LAYOUT_MINOR);
     Descriptor {
-        format: 2,
+        format: FORMAT,
         model: "osc-servo",
         class: class_name(model_class(MODEL_OSC_SERVO)),
         model_number: MODEL_OSC_SERVO,
@@ -197,7 +201,7 @@ mod tests {
             .iter()
             .map(|text| {
                 let d: Value = serde_json::from_str(text).unwrap();
-                assert_eq!(d["format"], 2);
+                assert_eq!(d["format"], super::FORMAT);
                 assert_eq!(d["model"], "osc-servo");
                 assert_eq!(d["model_number"], 0x0101);
                 assert_eq!(d["table_size"], 1024);
