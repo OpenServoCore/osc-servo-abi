@@ -8,7 +8,7 @@ MGMT SAVE (protocol sec 8.4) needs torque off and is nacked `access` otherwise. 
 
 MGMT FACTORY (protocol sec 8.5) needs torque off too. It erases both slots of both images, ten pages, then acks and reboots into the app. The servo comes back on its defaults, with `status_flags` bits 1 and 2 set and the position table at the identity. A wipe that fails is nacked `hardware`, and the servo does not reboot.
 
-On the CH32V006 a page erase takes 2.5 ms typical and 3.0 ms at most ([`PAGE_ERASE_US`], [`PAGE_ERASE_MAX_US`]), and a page program 1.5 ms typical and 2.0 ms at most ([`PAGE_PROGRAM_US`], [`PAGE_PROGRAM_MAX_US`]). A SAVE therefore stalls about 20 ms, 25 ms at most, and a FACTORY about 25 ms, 30 ms at most. A host that adds 50 ms to its usual timeout for these two covers both.
+On the CH32V006 a page erase takes 2.5 ms typical and 3.0 ms at most ([`PAGE_ERASE_US`], [`PAGE_ERASE_MAX_US`]), and a page program 1.5 ms typical and 2.0 ms at most ([`PAGE_PROGRAM_US`], [`PAGE_PROGRAM_MAX_US`]). Measured on one servo, the ack of a SAVE follows the end of its request by 25.7 to 25.9 ms, whether or not a value changed, and the ack of a FACTORY by 30.4 ms. A host that adds 50 ms to its usual timeout for these two covers both.
 
 The chip fetches no instructions while a page is erased or programmed. During the stall:
 
