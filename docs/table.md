@@ -32,6 +32,35 @@ Three blocks hold the registers that a tool needs before it knows anything else 
 
 A write to `id` or `baud_rate_idx` applies after its reply. The reserved bytes of a block are room for more common registers, and a bit of `capability_flags` says when one is there.
 
+# Flag registers
+
+Eight registers hold a set of bits, and each has a [`bitflags`](https://docs.rs/bitflags) type. The firmware's `get` and `set` take the type, and a host turns the raw value into it with `from_bits_retain`. The constants of a type carry the meaning of each bit.
+
+| Register | Type |
+|---|---|
+| `capability_flags` | [`identity::CapabilityFlags`] |
+| `fault_flags` | [`telemetry::FaultFlags`] |
+| `status_flags` | [`telemetry::StatusFlags`] |
+| `refused_modes` | [`telemetry::ModeSet`] |
+| `limit_flags` | [`telemetry::LimitFlags`] |
+| `tick_flags` | [`telemetry::TickFlags`] |
+| `therm_flags` | [`telemetry::ThermFlags`] |
+| `burst_chans` and `burst_chans_echo` | [`burst::BurstChans`] |
+
+A value can hold a bit that its type does not name, and the type keeps it. `burst_chans` is the only one a host writes, and a write with a bit that [`burst::BurstChans`] does not define is refused with `compare`. `fault_code` is not a set of bits. It holds one [`telemetry::FaultCode`], and [`telemetry::FaultCode::flag`] gives the bit of `fault_flags` that goes with it.
+
+```rust
+use osc_servo_abi::table::telemetry::{FaultCode, FaultFlags};
+
+// Two bytes read from `fault_flags` and `fault_code`.
+let (flags, code) = (0b0000_0101, 3);
+let faults = FaultFlags::from_bits_retain(flags);
+assert!(faults.contains(FaultFlags::OVER_CURRENT | FaultFlags::STALL));
+let last = FaultCode::from_u8(code).unwrap();
+assert_eq!(last, FaultCode::Stall);
+assert!(faults.contains(last.flag()));
+```
+
 # Layout versions
 
 A layout is named by [`LAYOUT_MAJOR`] and [`LAYOUT_MINOR`], which are the major and the minor of the firmware version. A breaking change to the table raises the major. That is a field that moves, goes away or changes its type or its access. A change that only adds fields raises the minor, and the patch number never changes the table.

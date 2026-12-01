@@ -1,14 +1,24 @@
 //! The IDENTITY region and its capability bits.
 
-use control_table::{Block, Section};
+use bitflags::bitflags;
+use control_table::{Block, Flags, Section};
 
-/// `capability_flags` bit 0: `tel_row_bytes_max` and `tel_chunks_max` are
-/// published.
-pub const CAP_TEL_ROWS: u32 = 1 << 0;
-/// `capability_flags` bit 1: the experiment image. It runs OpenLoop
-/// alone, with no limiter and no stall permit, and its two protections are
-/// the overcurrent trip and the bus dead-man.
-pub const CAP_EXPERIMENT: u32 = 1 << 1;
+/// The bits of `capability_flags`, what the firmware image offers.
+#[derive(Copy, Clone, PartialEq, Eq, Hash, Default, Flags)]
+pub struct CapabilityFlags(u32);
+
+bitflags! {
+    impl CapabilityFlags: u32 {
+        /// Bit 0. `tel_row_bytes_max` and `tel_chunks_max` are published.
+        const TEL_ROWS = 1 << 0;
+        /// Bit 1. The image is the experiment image. It runs OpenLoop alone,
+        /// with no limiter and no stall permit, and its two protections are
+        /// the overcurrent trip and the bus dead-man.
+        const EXPERIMENT = 1 << 1;
+    }
+}
+
+flags_debug!(CapabilityFlags);
 
 /// The identity block, which says who the servo is. It is read-only and
 /// sits at the table's front in every layout, so a host can name the
@@ -24,9 +34,9 @@ pub struct IdentityCommon {
     /// [`pack_version`](crate::version::pack_version).
     #[ct_field(access = ro)]
     pub firmware_version: u16,
-    /// The `CAP_*` bits.
+    /// What the firmware image offers.
     #[ct_field(access = ro)]
-    pub capability_flags: u32,
+    pub capability_flags: CapabilityFlags,
     /// The revision of the board the firmware was built for, as its board
     /// file states it.
     #[ct_field(access = ro)]

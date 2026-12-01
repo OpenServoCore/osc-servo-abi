@@ -7,12 +7,13 @@ It was built for [OpenServoCore](https://github.com/OpenServoCore), an open smar
 What it has:
 
 - The control table, a map of 1024 bytes in seven regions, with the address, width, access and value rules of every field.
+- A type for each register that holds a set of flags, and for the fault code, so a host reads an alarm by name.
 - The defaults the servo's configuration boots with, and the methods the firmware fills the table with at boot.
 - The four bus rates the servo offers and its limits on a telemetry burst.
 - The model numbers and the packed firmware version of the identity registers.
 - A JSON descriptor of each table layout, for tools in other languages.
 
-The table is defined with the [control-table](https://github.com/OpenServoCore/control-table) derives, and that crate has the methods that read and write it. The bus frames are built and parsed with [osc-protocol](https://github.com/OpenServoCore/osc-protocol).
+The table is defined with the [control-table](https://github.com/OpenServoCore/control-table) derives, and that crate has the methods that read and write it. The bus frames are built and parsed with [osc-protocol](https://github.com/OpenServoCore/osc-protocol). The flag types are [bitflags](https://docs.rs/bitflags) 2 types.
 
 ## Getting started
 
