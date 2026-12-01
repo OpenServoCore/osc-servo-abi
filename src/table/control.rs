@@ -26,7 +26,12 @@ pub enum Mode {
 #[derive(Copy, Clone, Debug, Default, Block)]
 #[ct_block(hooks = crate::table::hooks::ControlTableHookEvents)]
 pub struct ControlLifecycle {
+    /// true drives the motor in `mode` while no fault is latched, and false
+    /// turns the drive off. The edge from false to true clears every
+    /// latched fault (`fault_flags`). The servo reads it at its next medium
+    /// period, within 0.5 ms.
     pub torque_enable: bool,
+    /// The control mode. The servo reads it at its next medium period.
     pub mode: Mode,
     /// Lets the motor stall on purpose. It drops the stall trip and the
     /// endstop band and nothing else, so the peak, rail and goal ceilings
@@ -36,8 +41,13 @@ pub struct ControlLifecycle {
     /// byte reads back the last request and not the grant, so a tool that
     /// dies cannot leave a servo unguarded for longer than the lease.
     pub stall_permit: bool,
+    /// Reserved.
     #[ct_field(skip)]
     pub _rsvd_align: u8,
+    /// The duty in OpenLoop, Q15 of full scale and signed. Positive duty
+    /// raises the position counts whatever `drive_polarity` says. The
+    /// servo applies less than the goal while a current limit holds it
+    /// back (`limit_flags` bit 0).
     #[ct_field(le = &config::addr::loop_current::DUTY_MAX_Q15, abs)]
     pub goal_duty: i16,
     /// The current reference in Current mode, and a cap on the current's
@@ -45,6 +55,9 @@ pub struct ControlLifecycle {
     /// sets it to 0, so a capped move writes it after the mode.
     #[ct_field(le = &config::addr::limits::CURRENT_LIMIT_COUNTS, abs)]
     pub goal_current: i16,
+    /// The speed goal in Velocity mode, in counts per second. The servo
+    /// clamps it at `speed_ceiling_cps`, ramps to it at `accel_limit_q88`
+    /// and slows it near a soft limit it points at.
     pub goal_velocity: i32,
     /// A goal outside the physical limits is refused. A goal outside the
     /// soft limits is taken, and the move runs to the soft limit.
@@ -76,12 +89,25 @@ pub struct ControlLifecycle {
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Block)]
 pub struct ControlBurst {
+    /// The duty the capture steps to halfway through, Q15 and signed like
+    /// `goal_duty`. An arm is refused when it would apply more than the
+    /// board's volts cap at the present `vbus_counts`.
     #[ct_field(le = &config::addr::loop_current::DUTY_MAX_Q15, abs)]
     pub burst_duty_q15: i16,
+    /// 1 asks for a capture and holds its result, 0 releases it. The arm
+    /// is refused unless torque is on in OpenLoop with no fault latched,
+    /// no TEL burst is armed, 100 ms have passed since the last accepted
+    /// arm, and the position lies strictly inside the soft limits (the
+    /// physical limits while those are off) or the stall permit is
+    /// granted. `burst_state` says what became of it.
     pub burst_arm: u8,
+    /// The page of a finished capture that the BURST region shows, from
+    /// 0 to [`PAGES`](crate::table::burst::PAGES) - 1.
     pub burst_page: u8,
+    /// The [`chans`](crate::table::burst::chans) bits, read at the arm.
     #[ct_field(le = crate::table::burst::chans::ALL)]
     pub burst_chans: u8,
+    /// Reserved.
     #[ct_field(skip)]
     pub _rsvd_align: u8,
 }
@@ -94,6 +120,7 @@ pub struct ControlBurst {
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Default, Block)]
 pub struct ControlStat {
+    /// The flash's length in control ticks. 0 does nothing.
     pub bench_lamp_ticks: u16,
 }
 
@@ -108,13 +135,25 @@ pub struct ControlStat {
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Block)]
 pub struct ControlPosLut {
+    /// The page the window stores to or fetches from. Page `p` holds the
+    /// points `32 p` to `32 p + 31`.
     #[ct_field(le = crate::pos_lut::PAGES as u8 - 1)]
     pub pos_lut_page: u8,
+    /// A [`cmd`](crate::pos_lut::cmd) value. A committed write that covers
+    /// it runs the command, and the field then reads `NONE`. STORE and
+    /// COMMIT need torque off.
     #[ct_field(le = crate::pos_lut::cmd::MAX)]
     pub pos_lut_cmd: u8,
+    /// The window, one page of points. A point is a correction in raw ADC
+    /// counts of the position sensor, against the identity at its grid
+    /// code.
     pub pos_lut_points: [i16; crate::pos_lut::PAGE_POINTS],
+    /// A [`state`](crate::pos_lut::state) value, what the servo applies.
+    /// After a COMMIT it reads `LOADING` until the servo's main loop has
+    /// judged the table, so a host polls it past `LOADING`.
     #[ct_field(access = ro)]
     pub pos_lut_state: u8,
+    /// Reserved.
     #[ct_field(skip)]
     pub _rsvd_align: u8,
 }
@@ -129,9 +168,14 @@ pub struct ControlPosLut {
 #[derive(Copy, Clone, Debug, Block)]
 #[ct_block(hooks = crate::table::hooks::ControlTableHookEvents)]
 pub struct ControlTel {
+    /// The table address of chunk 0. The arm needs it even.
     pub tel_chunk0_addr: u16,
+    /// The bytes of chunk 0. The arm needs it even and not 0.
     pub tel_chunk0_len: u16,
+    /// The table address of chunk 1. The arm needs it even.
     pub tel_chunk1_addr: u16,
+    /// The bytes of chunk 1, 0 for a row of one chunk. The arm needs it
+    /// even.
     pub tel_chunk1_len: u16,
     /// A committed nonzero write streams that many rows, one per control
     /// tick and 16 per frame, and then releases the line. 0 is disarmed.
@@ -155,7 +199,9 @@ pub struct ControlTel {
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Default, Block)]
 pub struct ControlInject {
+    /// The triangle's slope, Q8.8 counts per second per medium period.
     pub bench_inject_accel_q88: u16,
+    /// The triangle's half-period in medium periods.
     pub bench_inject_half_periods: u16,
 }
 
@@ -173,12 +219,19 @@ pub const INJECT_ACCEL_MAX_Q88: u16 = 0x7FFF;
     size = crate::table::CONTROL_REGION_SIZE,
 )]
 pub struct ControlRegs {
+    /// The drive commands.
     pub lifecycle: ControlLifecycle,
+    /// The position table window.
     pub pos_lut: ControlPosLut,
+    /// The TEL burst registers.
     pub tel: ControlTel,
+    /// The shunt capture request.
     pub burst: ControlBurst,
+    /// The status lamp flash.
     pub stat: ControlStat,
+    /// The loop-margin stimulus.
     pub inject: ControlInject,
+    /// Reserved.
     #[ct_section(skip)]
     pub _rsvd_tail: [u8; 18],
 }

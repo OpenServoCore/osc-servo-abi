@@ -47,6 +47,7 @@ pub struct ConfigCommon {
     /// The response deadline in microseconds (protocol sec 6).
     #[ct_field(hook = on_response_deadline_us_write)]
     pub response_deadline_us: u16,
+    /// Reserved, room for more common registers.
     #[ct_field(skip)]
     pub _rsvd_tail: [u8; 12],
 }
@@ -56,8 +57,10 @@ pub struct ConfigCommon {
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Block)]
 pub struct ConfigPosPhys {
+    /// The lower physical limit. A `goal_position` under it is refused.
     #[ct_field(lt = &addr::pos_phys::POS_MAX_PHYS_COUNTS)]
     pub pos_min_phys_counts: i32,
+    /// The upper physical limit. A `goal_position` over it is refused.
     #[ct_field(gt = &addr::pos_phys::POS_MIN_PHYS_COUNTS)]
     pub pos_max_phys_counts: i32,
 }
@@ -75,6 +78,7 @@ pub struct ConfigPosSoft {
         within = (-GOAL_LIM_COUNTS, GOAL_LIM_COUNTS),
         off_pair,
     )]
+    /// The lower soft limit in position counts.
     pub pos_min_soft_counts: i32,
     #[ct_field(
         within = (&addr::pos_phys::POS_MIN_PHYS_COUNTS, &addr::pos_phys::POS_MAX_PHYS_COUNTS),
@@ -82,6 +86,7 @@ pub struct ConfigPosSoft {
         within = (-GOAL_LIM_COUNTS, GOAL_LIM_COUNTS),
         off_pair,
     )]
+    /// The upper soft limit in position counts.
     pub pos_max_soft_counts: i32,
 }
 
@@ -113,9 +118,17 @@ const _: () = assert!(
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Block)]
 pub struct ConfigLoopCurrent {
+    /// The proportional gain, vcounts per ccount of current error, Q8.8.
     pub i_kp_q88: u16,
+    /// The integral gain, vcounts per ccount of current error per control
+    /// tick, Q4.12.
     pub i_ki_q412: u16,
+    /// The anti-windup gain, the share of the clamped-off volts taken
+    /// back from the integral per control tick, Q4.12.
     pub i_kaw_q412: u16,
+    /// The duty ceiling in every mode, Q15 of full scale. The current loop
+    /// clamps its volts at this share of the rail, and OpenLoop clamps
+    /// `goal_duty` at it.
     #[ct_field(le = 32767u16)]
     pub duty_max_q15: u16,
 }
@@ -129,9 +142,17 @@ pub const DEFAULT_DUTY_MAX_Q15: u16 = 32767;
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Block)]
 pub struct ConfigLoopVelocity {
+    /// The proportional gain, ccounts per count per second of speed
+    /// error, Q8.8.
     pub v_kp_q88: u16,
+    /// The integral gain, ccounts per count per second of speed error per
+    /// medium period, Q4.12.
     pub v_ki_q412: u16,
+    /// The anti-windup gain, the share of the clamped-off current taken
+    /// back from the integral per medium period, Q4.12.
     pub v_kaw_q412: u16,
+    /// The inertia feedforward, ccounts per count per second of the
+    /// profile's speed change in one medium period, Q8.8. 0 turns it off.
     pub j_ff_q88: u16,
 }
 
@@ -159,6 +180,8 @@ pub struct ConfigLoopPosition {
     /// shaft whose load estimate is within `fric_fc_counts` is braked, and
     /// a loaded one keeps its current. 0 turns the hold off.
     pub pos_deadband_counts: u16,
+    /// The position loop's gain, counts per second of speed per count of
+    /// position error, Q8.8.
     pub p_kp_q88: u16,
 }
 
@@ -195,6 +218,7 @@ pub struct ConfigLimits {
     /// The overcurrent trip's window in control ticks. See
     /// `oc_trip_counts`.
     pub oc_trip_ticks: u8,
+    /// What a press or a collision does.
     pub stall_response: StallResponse,
     /// The yield current. A current held over it for `stall_time_ticks`
     /// with the shaft still is a press, and under [`StallResponse::Yield`]
@@ -202,8 +226,11 @@ pub struct ConfigLimits {
     /// `cutoff_cc` is the one thermal limit. 0 reads as
     /// `current_limit_counts`.
     pub yield_current_counts: u16,
+    /// The speed under which the shaft counts as still for a press, in
+    /// counts per second of the position estimate.
     pub stall_omega_max_cps: u16,
-    /// In control ticks at CALIB `tick_hz`.
+    /// How long a press lasts before it counts, in control ticks at CALIB
+    /// `tick_hz`. The servo counts it in steps of a medium period.
     pub stall_time_ticks: u32,
     /// The press fold lets go once the held current reads under this.
     pub stall_release_counts: u16,
@@ -247,8 +274,14 @@ pub struct ConfigThermal {
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Block)]
 pub struct ConfigFusion {
+    /// The position correction, the share of the position innovation
+    /// added to the estimate per medium period, Q0.16.
     pub l1_q016: u16,
+    /// The speed correction, counts per second per count of position
+    /// innovation per medium period, Q8.8.
     pub l2_q88: u16,
+    /// The disturbance correction, ccounts per count of position
+    /// innovation per medium period, Q8.8.
     pub l3_q88: u16,
     /// Credits a steady push: counts per amp of the current's slow average.
     #[ct_field(le = POT_COUNTS_PER_A_MAX)]
@@ -282,11 +315,22 @@ pub struct ConfigFaultCfg {
     /// It is 0 at the floor, so a sagging supply folds the torque before
     /// the chip browns out. 0 turns the fold off.
     pub rail_fold_q8: u16,
+    /// The position error window in position counts. In Position mode
+    /// with the drive on, a gap between the profile and the position
+    /// estimate, in either direction, wider than this for
+    /// `pos_error_time_ticks` latches the position-error fault. The timer
+    /// starts over while a press fold holds the limit.
     pub pos_error_counts: u16,
-    /// In control ticks at CALIB `tick_hz`.
+    /// How long the position error lasts before it latches, in control
+    /// ticks at CALIB `tick_hz`.
     pub pos_error_time_ticks: u32,
+    /// The largest change of the raw position `pos` from one medium period
+    /// to the next that is not a jump, in raw ADC counts.
     pub sensor_delta_max: u16,
+    /// The jumps in a row that latch the sensor fault. The screen runs in
+    /// every mode, torque off included.
     pub sensor_bad_count: u8,
+    /// Reserved.
     #[ct_field(skip)]
     pub _rsvd_align: u8,
 }
@@ -294,8 +338,11 @@ pub struct ConfigFaultCfg {
 /// The position-error screen a servo boots with. The fault screens boot
 /// wide, so that healthy motion never trips them.
 pub const DEFAULT_POS_ERROR_COUNTS: u16 = 400;
+/// The position error time a servo boots with, 500 ms.
 pub const DEFAULT_POS_ERROR_TIME_TICKS: u32 = ms_ticks(500);
+/// The sensor-delta screen a servo boots with, in raw ADC counts.
 pub const DEFAULT_SENSOR_DELTA_MAX: u16 = 256;
+/// The jumps in a row that latch the sensor fault, as a servo boots.
 pub const DEFAULT_SENSOR_BAD_COUNT: u8 = 4;
 
 /// The CONFIG region. A write is always allowed and changes the live table
@@ -307,16 +354,27 @@ pub const DEFAULT_SENSOR_BAD_COUNT: u8 = 4;
     size = crate::table::CONFIG_REGION_SIZE,
 )]
 pub struct ConfigRegs {
+    /// The common block.
     pub common: ConfigCommon,
+    /// The physical limits of travel.
     pub pos_phys: ConfigPosPhys,
+    /// The soft limits of travel.
     pub pos_soft: ConfigPosSoft,
+    /// The current limits and the stall policy.
     pub limits: ConfigLimits,
+    /// The fault thresholds.
     pub fault_cfg: ConfigFaultCfg,
+    /// The winding estimate's cutoff and time constants.
     pub thermal: ConfigThermal,
+    /// The position loop and its profile.
     pub loop_position: ConfigLoopPosition,
+    /// The velocity loop.
     pub loop_velocity: ConfigLoopVelocity,
+    /// The current loop.
     pub loop_current: ConfigLoopCurrent,
+    /// The position observer and the position reading's current terms.
     pub fusion: ConfigFusion,
+    /// Reserved.
     #[ct_section(skip)]
     pub _rsvd_tail: [u8; 6],
 }

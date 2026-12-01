@@ -31,10 +31,16 @@ pub const PAGE_MID_COPY: u8 = 0xFF;
 
 /// The values of `burst_state`.
 pub mod state {
+    /// No capture is asked for.
     pub const IDLE: u8 = 0;
+    /// The arm was accepted. The capture starts 16 control ticks later.
     pub const ARMED: u8 = 1;
+    /// The capture runs. The control loop does not tick meanwhile.
     pub const CAPTURING: u8 = 2;
+    /// The capture is complete and its pages can be read.
     pub const DONE: u8 = 3;
+    /// The arm was refused and nothing was driven. It holds until
+    /// `burst_arm` reads 0.
     pub const REJECTED: u8 = 4;
 }
 
@@ -44,11 +50,17 @@ pub mod state {
 /// second conversion. `VMOTOR_A | VMOTOR_B | INTERLEAVE` is the frame
 /// shunt, A, shunt, B.
 pub mod chans {
+    /// The A terminal's tap.
     pub const VMOTOR_A: u8 = 1 << 0;
+    /// The B terminal's tap.
     pub const VMOTOR_B: u8 = 1 << 1;
+    /// The rail's tap.
     pub const VBUS: u8 = 1 << 2;
+    /// A shunt slot ahead of every extra after the first.
     pub const INTERLEAVE: u8 = 1 << 3;
+    /// The extra channels.
     pub const EXTRAS: u8 = VMOTOR_A | VMOTOR_B | VBUS;
+    /// Every defined bit.
     pub const ALL: u8 = EXTRAS | INTERLEAVE;
 }
 
@@ -70,7 +82,9 @@ pub const FRAME_MAX: usize = frame_len(chans::ALL) as usize;
 /// bit of the PWM timer as the chip holds it. With center-aligned PWM,
 /// `DOWN` is the half from the crest to the trough.
 pub mod dir {
+    /// The counter counts up, from the trough to the crest.
     pub const UP: u8 = 0;
+    /// The counter counts down, from the crest to the trough.
     pub const DOWN: u8 = 1;
 }
 
@@ -95,28 +109,44 @@ pub const fn page_span(page: u8) -> Option<(usize, usize)> {
 #[repr(C)]
 #[derive(Copy, Clone, Debug, Block)]
 pub struct BurstWindow {
+    /// The page `burst_samples` holds. It reads [`PAGE_MID_COPY`] while a
+    /// copy runs, and from the start of a capture until the first page of
+    /// it is copied.
     #[ct_field(access = ro)]
     pub burst_page_echo: u8,
+    /// A [`state`] value.
     #[ct_field(access = ro)]
     pub burst_state: u8,
+    /// The page's samples, raw ADC codes in capture order.
     #[ct_field(access = ro)]
     pub burst_samples: [u16; PAGE_SAMPLES],
+    /// The samples in the capture, [`BURST_LEN`].
     #[ct_field(access = ro)]
     pub burst_samples_len: u16,
+    /// The sample at which the firmware wrote the step's duty, in raw codes
+    /// and not in frames. The bridge takes the new duty at the next update
+    /// of the PWM timer, up to 25 us later.
     #[ct_field(access = ro)]
     pub burst_step_index: u16,
+    /// The PWM counter at the capture's start, timer ticks.
     #[ct_field(access = ro)]
     pub burst_start_cnt: u16,
+    /// The PWM period, timer ticks.
     #[ct_field(access = ro)]
     pub burst_pwm_period_ticks: u16,
+    /// The PWM counter's [`dir`] at the capture's start.
     #[ct_field(access = ro)]
     pub burst_start_dir: u8,
+    /// The counter's [`dir`] when the scan is restored, always `DOWN`.
     #[ct_field(access = ro)]
     pub burst_restore_dir: u8,
+    /// The `burst_chans` the capture was armed with.
     #[ct_field(access = ro)]
     pub burst_chans_echo: u8,
+    /// The conversions per frame, [`frame_len`] of `burst_chans_echo`.
     #[ct_field(access = ro)]
     pub burst_frame_len: u8,
+    /// Reserved.
     #[ct_field(skip)]
     pub _rsvd: [u8; 2],
 }
@@ -129,6 +159,7 @@ pub struct BurstWindow {
     size = crate::table::BURST_REGION_SIZE,
 )]
 pub struct BurstRegs {
+    /// The page window, the whole region.
     pub window: BurstWindow,
 }
 

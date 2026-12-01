@@ -32,8 +32,19 @@ pub mod state {
     pub const LOADING: u8 = 1;
     /// A committed table is applied.
     pub const LIVE: u8 = 2;
+    /// A STORE or COMMIT came with torque on, or torque came on before a
+    /// COMMIT was judged. The firmware applies the identity. From `LIVE`
+    /// a STORE or COMMIT with torque on leaves `LIVE` standing instead.
     pub const REJECT_TORQUE: u8 = 3;
+    /// A point that has to be 0 is not. These are the points at and beyond
+    /// each stop, and also the nearest grid point inside a stop that does
+    /// not sit on a grid code. In indices, every point
+    /// `k <= (raw_min + 15) >> 4` and every point `k >= raw_max >> 4` is 0.
+    /// The firmware applies the identity.
     pub const REJECT_ENDS: u8 = 4;
+    /// An interval's gain `16 + c[k + 1] - c[k]` lies outside `1..=255`.
+    /// Over that interval the table falls, stays flat, or rises 16 times
+    /// as fast as the identity or more. The firmware applies the identity.
     pub const REJECT_SHAPE: u8 = 5;
 }
 
@@ -41,9 +52,17 @@ pub mod state {
 /// A committed write that carries a command runs it, and the field then
 /// reads `NONE`.
 pub mod cmd {
+    /// No command.
     pub const NONE: u8 = 0;
+    /// Copies the window into the page `pos_lut_page` names. The state
+    /// then reads `LOADING`.
     pub const STORE: u8 = 1;
+    /// Copies the page `pos_lut_page` names back into the window.
     pub const FETCH: u8 = 2;
+    /// Judges the whole table. The state reads `LOADING` until the
+    /// verdict, then `LIVE`, `IDENTITY` for a table that corrects nothing,
+    /// or a `REJECT_*` value.
     pub const COMMIT: u8 = 3;
+    /// The highest command.
     pub const MAX: u8 = COMMIT;
 }
