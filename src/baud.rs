@@ -124,7 +124,7 @@ mod tests {
     use super::*;
     use osc_protocol::FrameBytes;
     use osc_protocol::build::mgmt_reboot;
-    use osc_protocol::frame::{MgmtReq, RebootReq as Reboot};
+    use osc_protocol::frame::{MgmtReq, PayloadError, RebootReq as Reboot};
     use osc_protocol::wire::MgmtOp;
 
     fn fb(b: &[u8]) -> FrameBytes<'_> {
@@ -237,19 +237,23 @@ mod tests {
             let n = mgmt_reboot(&mut b, r).unwrap();
             let m = MgmtReq::parse(fb(&b[..n])).unwrap();
             assert_eq!(m.op, MgmtOp::Reboot);
-            assert_eq!(Reboot::parse(m.args), Some(r));
+            assert_eq!(Reboot::parse(m.args), Ok(r));
         }
     }
 
     #[test]
     fn reboot_args_name_the_mode_and_the_bootloader_rate() {
-        assert_eq!(Reboot::<BaudRate>::parse(fb(&[0])), Some(Reboot::App));
+        assert_eq!(Reboot::<BaudRate>::parse(fb(&[0])), Ok(Reboot::App));
         assert_eq!(
             Reboot::parse(fb(&[1, 3])),
-            Some(Reboot::Bootloader(BaudRate::B3000000))
+            Ok(Reboot::Bootloader(BaudRate::B3000000))
         );
         for bad in [&[][..], &[1], &[1, 4], &[0, 0], &[2, 0], &[1, 3, 0]] {
-            assert_eq!(Reboot::<BaudRate>::parse(fb(bad)), None, "{bad:?}");
+            assert_eq!(
+                Reboot::<BaudRate>::parse(fb(bad)),
+                Err(PayloadError::Malformed),
+                "{bad:?}"
+            );
         }
     }
 }
