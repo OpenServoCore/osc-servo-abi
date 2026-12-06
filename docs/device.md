@@ -1,6 +1,6 @@
-What the osc-native specification leaves to each device, as the osc-servo answers it.
+What the OSC protocol specification leaves to each device, as the osc-servo answers it.
 
-The osc-native specification leaves some figures and choices to each device. The answers the osc-servo holds in code, such as its rates, its TEL limits and the places of the registers the specification names, are in the overview's table "Left to the device". This page states the rest. A figure measured on one servo is given as that, with its chip, the CH32V006, and is not a guarantee.
+The OSC protocol specification leaves some figures and choices to each device. The answers the osc-servo holds in code, such as its rates, its TEL limits and the places of the registers the specification names, are in the overview's table "Left to the device". This page states the rest. A figure measured on one servo is given as that, with its chip, the CH32V006, and is not a guarantee.
 
 # SAVE and FACTORY
 
@@ -56,6 +56,6 @@ The fields of one read can come from different control ticks. Values that belong
 
 The servo ships with the [tinyboot](https://github.com/OpenServoCore/tinyboot) bootloader. A host enters it with MGMT REBOOT 1 and the `baud_idx` of the rate the bootloader is to run at (protocol sec 8.5). The `baud_idx` values are those of [`BaudRate`](crate::baud::BaudRate). The servo stores that rate for the bootloader, writing flash only when it changed, acks at its old rate and resets.
 
-The bootloader holds no ID and stays silent until a host selects it by the chip's unique ID. Its traffic is not osc-native. A servo that runs its app does not take it as frames, and nothing else uses the bus while an update runs.
+The bootloader holds no ID and stays silent until a host selects it by the chip's unique ID. Its traffic does not use the OSC protocol. A servo that runs its app does not take it as frames, and nothing else uses the bus while an update runs.
 
 The host leaves the bootloader by resetting it into the app once the new image is written and verified. A new image boots on trial and confirms itself when it has come up. An image that never confirms falls back to the bootloader once its trials run out, and a servo that falls back on its own comes up at the rate the last REBOOT named. A board with the bootloader alone comes up at 0.5 M. The bootloader refuses an image built for another board. Its repository has the rest.

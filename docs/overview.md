@@ -1,6 +1,6 @@
 The control table, bus rates and identity values of the osc-servo.
 
-The osc-servo is the OpenServoCore smart servo. A host talks to it over osc-native, a half-duplex UART bus protocol, and sees it as a control table. The control table is 1024 bytes of registers that are read and written by address. This crate describes that table and the other values that are particular to this servo. The servo firmware and the host tools both build on it, so they agree on every address, width and rule.
+The osc-servo is the OpenServoCore smart servo. A host talks to it over the OSC protocol, a half-duplex UART bus protocol, and sees it as a control table. The control table is 1024 bytes of registers that are read and written by address. This crate describes that table and the other values that are particular to this servo. The servo firmware and the host tools both build on it, so they agree on every address, width and rule.
 
 The crate is `no_std` and has no feature flags. It builds on stable Rust, from the version in `rust-version` in `Cargo.toml`.
 
@@ -39,7 +39,7 @@ The bus frames are built and parsed with [osc-protocol](https://github.com/OpenS
 | How long SAVE and FACTORY stall (protocol sec 8.4) | [SAVE and FACTORY](crate::device#save-and-factory) |
 | The bootloader and the traffic of an update (protocol sec 8.6) | [The bootloader](crate::device#the-bootloader) |
 
-A doc comment that says "protocol sec 4.4" names a section of the [osc-native specification](https://github.com/OpenServoCore/osc-protocol/blob/main/docs/specification.md).
+A doc comment that says "protocol sec 4.4" names a section of the [OSC protocol specification](https://github.com/OpenServoCore/osc-protocol/blob/main/docs/specification.md).
 
 # Finding a field
 
