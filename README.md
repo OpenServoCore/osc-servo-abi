@@ -61,11 +61,11 @@ Bug reports and pull requests are welcome on [GitHub](https://github.com/OpenSer
 
 ```sh
 cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-cargo test --workspace --release
-RUSTDOCFLAGS="-D warnings -D missing_docs" cargo doc --workspace --no-deps
-cargo run -p table-export -- descriptors
+cargo clippy --all-targets --all-features -- -D warnings
+cargo test
+cargo test --release
+RUSTDOCFLAGS="-D warnings -D missing_docs" cargo doc --no-deps
+cargo run --features export --bin table-export -- descriptors
 ```
 
 - The last command writes the descriptor of the current layout. CI fails when the file differs from the one checked in.

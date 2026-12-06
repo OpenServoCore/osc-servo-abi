@@ -21,10 +21,10 @@ A host reads `model_number` and `firmware_version` from the identity block, whic
 
 # Writing a descriptor
 
-The `table-export` tool in the repository writes the file of the layout this crate describes:
+The `table-export` binary, behind the crate's `export` feature, writes the file of the layout this crate describes:
 
 ```sh
-cargo run -p table-export -- descriptors
+cargo run --features export --bin table-export -- descriptors
 ```
 
 A file is not changed once a newer layout exists. CI runs the tool and fails when the file differs from the one checked in. From major 1 on it also checks that a change to the table comes with the version bump the layout rules ask for.
