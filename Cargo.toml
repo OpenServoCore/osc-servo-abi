@@ -11,10 +11,17 @@ keywords     = ["servo", "register-map", "embedded", "no-std", "robotics"]
 categories   = ["embedded", "no-std", "hardware-support"]
 exclude      = [".github/"]
 
+[features]
+# The `table-export` tool, which writes the descriptor of the current layout.
+export = ["dep:serde", "dep:serde_json"]
+
+[[bin]]
+name              = "table-export"
+required-features = ["export"]
+
 [dependencies]
 osc-protocol  = "0.1"
 control-table = { version = "0.1", features = ["bitflags"] }
 bitflags      = "2"
-
-[workspace]
-members = ["table-export"]
+serde         = { version = "1", features = ["derive"], optional = true }
+serde_json    = { version = "1", optional = true }

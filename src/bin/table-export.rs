@@ -130,7 +130,7 @@ fn build_descriptor() -> Descriptor {
         firmware_major,
         firmware_minor,
         table_size: core::mem::size_of::<ControlTable>(),
-        generator: "cargo run -p table-export -- descriptors",
+        generator: "cargo run --features export --bin table-export -- descriptors",
         fields,
     }
 }
