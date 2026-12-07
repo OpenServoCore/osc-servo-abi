@@ -90,9 +90,13 @@ impl From<SpanWord> for u16 {
     }
 }
 
-/// Returns the table address of the first span word of `slot`.
-pub const fn slot_addr(slot: u8) -> u16 {
-    crate::table::PROFILE_BASE_ADDR + slot as u16 * (SPANS_PER_SLOT as u16 * 2)
+/// Returns the table address of the first span word of `slot`, or `None`
+/// past the last slot.
+pub const fn slot_addr(slot: u8) -> Option<u16> {
+    if slot as usize >= PROFILE_SLOTS {
+        return None;
+    }
+    Some(crate::table::PROFILE_BASE_ADDR + slot as u16 * (SPANS_PER_SLOT as u16 * 2))
 }
 
 /// The span words of every slot, slot after slot.
@@ -181,7 +185,19 @@ mod tests {
 
     #[test]
     fn profile_slots_tile_the_region_exactly() {
-        assert_eq!(slot_addr(0), 0x2C0);
-        assert_eq!(slot_addr(PROFILE_SLOTS as u8), 0x300);
+        let slot_bytes = SPANS_PER_SLOT as u16 * 2;
+        assert_eq!(slot_addr(0), Some(0x2C0));
+        assert_eq!(
+            slot_addr(PROFILE_SLOTS as u8 - 1).map(|at| at + slot_bytes),
+            Some(0x300)
+        );
+    }
+
+    /// A slot past the region has no address, so no write meant for a
+    /// slot lands in BURST or past the table.
+    #[test]
+    fn a_slot_past_the_region_has_no_address() {
+        assert_eq!(slot_addr(PROFILE_SLOTS as u8), None);
+        assert_eq!(slot_addr(u8::MAX), None);
     }
 }
