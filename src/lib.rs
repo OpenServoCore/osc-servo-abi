@@ -12,6 +12,9 @@ pub mod tel;
 pub mod units;
 pub mod version;
 
+/// The control-table crate, whose `RegisterFile` trait reads and writes the table.
+pub use control_table;
+
 /// The servo's control tick rate in Hz. The table's times in control ticks
 /// and the defaults in ticks are stated at this rate. A host reads the rate
 /// of a servo from CALIB `tick_hz`.

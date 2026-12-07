@@ -24,7 +24,7 @@ The crate is not on crates.io yet, so add it as a git dependency:
 osc-servo-abi = { git = "https://github.com/OpenServoCore/osc-servo-abi", branch = "main" }
 ```
 
-The crate takes `control-table` and `osc-protocol` from crates.io, at version 0.1. A project that depends on either of them as well asks for a 0.1 version, so that Cargo builds one copy of each.
+The crate re-exports control-table as `osc_servo_abi::control_table`, so a host reads and writes the table with the version this crate is built with and needs no dependency of its own. The crate takes `control-table` and `osc-protocol` from crates.io, at version 0.1. A project that depends on either of them directly asks for a 0.1 version, so that Cargo builds one copy of each.
 
 It builds on stable Rust 1.92 or newer. Its only feature, `export`, builds the `table-export` tool and brings in serde, serde_json and std for that tool only.
 
