@@ -27,4 +27,4 @@ The `table-export` binary, behind the crate's `export` feature, writes the file 
 cargo run --features export --bin table-export -- descriptors
 ```
 
-A file is not changed once a newer layout exists. CI runs the tool and fails when the file differs from the one checked in. From major 1 on it also checks that a change to the table comes with the version bump the layout rules ask for.
+A file is not changed once a newer layout exists. CI runs the tool and fails when the file differs from the one checked in. It also fails when an older file changes or when the table changes under the same version, and from major 1 on when a change to the table does not come with the version bump the layout rules ask for.
