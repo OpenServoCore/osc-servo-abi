@@ -26,9 +26,9 @@ jobs:
       - name: cargo build
         run: cargo build --all-features
       - name: cargo test
-        run: cargo test
+        run: cargo test --all-features
       - name: cargo test --release
-        run: cargo test --release
+        run: cargo test --release --all-features
       - name: cargo doc (warnings and missing docs denied)
         run: cargo doc --no-deps
         env:
@@ -65,7 +65,7 @@ jobs:
       - name: cargo check
         run: cargo check -p osc-servo-abi
       - name: cargo test
-        run: cargo test -p osc-servo-abi
+        run: cargo test -p osc-servo-abi --all-features
 
   bare-metal:
     name: bare-metal targets
