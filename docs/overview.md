@@ -21,7 +21,7 @@ The crate is `no_std`. Its only feature, `export`, builds the `table-export` too
 
 # The crates it builds on
 
-The table is defined with the derives of [control-table](https://github.com/OpenServoCore/control-table). Reading and writing the table, by field name or by address, is that crate's API. Its guide explains the shared cell, the checks on a host write and the write hooks.
+The table is defined with the derives of [control-table](https://github.com/OpenServoCore/control-table). Reading and writing the table, by field name or by address, is that crate's API, re-exported as [`control_table`]. Its guide explains the shared cell, the checks on a host write and the write hooks.
 
 The bus frames are built and parsed with [osc-protocol](https://github.com/OpenServoCore/osc-protocol). The protocol leaves some choices to each device. The table names where the crate holds the osc-servo's answer to each. The answers that are figures and not code are in [Device facts](crate::device).
 
