@@ -24,9 +24,9 @@ pub const COPPER_ALPHA_Q26: u32 = 2637;
 pub const R_REF_CC: i32 = 2500;
 
 /// Returns `ms` milliseconds in control ticks at
-/// [`TICK_HZ`](crate::TICK_HZ).
+/// [`TICK_HZ`](crate::TICK_HZ). It saturates at `u32::MAX`.
 pub const fn ms_ticks(ms: u32) -> u32 {
-    ms * (crate::TICK_HZ / 1000)
+    ms.saturating_mul(crate::TICK_HZ / 1000)
 }
 
 const _: () = assert!(crate::TICK_HZ.is_multiple_of(1000));
@@ -327,5 +327,14 @@ mod tests {
             vdd_mv: 1,
         };
         assert_eq!(current_counts(u16::MAX, &max), u16::MAX);
+    }
+
+    #[test]
+    fn ms_ticks_scales_by_the_tick_rate_and_saturates() {
+        assert_eq!(ms_ticks(0), 0);
+        assert_eq!(ms_ticks(500), 10_000);
+        assert_eq!(ms_ticks(214_748_364), 4_294_967_280);
+        assert_eq!(ms_ticks(214_748_365), u32::MAX);
+        assert_eq!(ms_ticks(u32::MAX), u32::MAX);
     }
 }
