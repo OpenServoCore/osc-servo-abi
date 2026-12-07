@@ -2,10 +2,14 @@
 #
 # Gate: a change to the control table must carry the matching layout bump.
 # For each model folder under descriptors/, the newest major.minor in the
-# working tree is compared with the newest on the baseline. Removed or
-# changed fields need a MAJOR bump, added fields need a MINOR bump, and a
-# MINOR bump may only add. MAJOR 0 promises no compatibility, so the gate
-# skips it. A model the baseline does not have is new and passes.
+# working tree is compared with the newest on the baseline. The same
+# version must hold the same fields at every major. Removed or changed
+# fields need a MAJOR bump, added fields need a MINOR bump, and a MINOR
+# bump may only add. MAJOR 0 has no minor rule: each 0.x minor is a layout
+# of its own, so a higher 0.x minor passes as it is. A file on the baseline
+# that is not the newest of its model in the tree is frozen and must be
+# byte-identical to the baseline's copy. A model the baseline does not have
+# is new and passes.
 #
 # Usage: .github/check-descriptor-version.sh
 #   Run from the repo root. MAIN_REF (default origin/main) names the
@@ -29,6 +33,9 @@ baseline_list() {
     git ls-tree --name-only "$main_ref" "$base_dir/$1/" 2>/dev/null || true
   fi
 }
+
+# The "MAJOR.MINOR" of every descriptor file of a model on the baseline.
+baseline_versions() { baseline_list "$1" | sed -n 's#^.*/##; s/^\([0-9]*\.[0-9]*\)\.json$/\1/p'; }
 
 baseline_read() {
   if [[ -n "${MAIN_DIR:-}" ]]; then
@@ -61,9 +68,9 @@ for label, names in (("removed", removed), ("changed", changed), ("added", added
 breaking = bool(removed or changed)
 if mode == "same":
     if breaking:
-        sys.exit("FAIL: breaking table change requires a major bump")
+        sys.exit("FAIL: the table changed under the same layout version; it needs a new minor at 0.x, a major bump from 1.0 on")
     if added:
-        sys.exit("FAIL: additive table change requires a minor bump")
+        sys.exit("FAIL: fields were added under the same layout version; they need a minor bump")
     print("OK: table unchanged")
 else:
     if breaking:
@@ -78,10 +85,6 @@ for dir in "$tree_dir"/*/; do
   [[ -n "$tree" ]] || continue
   tree_major="${tree%%.*}" tree_minor="${tree##*.}"
   echo "$model: tree $tree"
-  if [[ "$tree_major" == 0 ]]; then
-    echo "OK: 0.x promises no compatibility, gate skipped"
-    continue
-  fi
   main="$(baseline_list "$model" | newest)"
   if [[ -z "$main" ]]; then
     echo "OK: no baseline descriptor on $main_ref, new model"
@@ -89,13 +92,26 @@ for dir in "$tree_dir"/*/; do
   fi
   main_major="${main%%.*}" main_minor="${main##*.}"
   echo "$model: baseline $main"
+  frozen_ok=1
+  for version in $(baseline_versions "$model"); do
+    [[ "$version" != "$tree" ]] || continue
+    if ! baseline_read "$model" "$version" | cmp -s - "$dir$version.json"; then
+      echo "FAIL: $model/$version.json differs from the baseline, a file is not changed once a newer layout exists" >&2
+      frozen_ok=0
+    fi
+  done
+  (( frozen_ok )) || exit 1
   baseline_read "$model" "$main" >"$main_json"
   if [[ "$tree" == "$main" ]]; then
     compare same "$main_json" "$dir$tree.json"
   elif (( tree_major > main_major )); then
     echo "OK: major bump"
   elif (( tree_major == main_major && tree_minor > main_minor )); then
-    compare minor "$main_json" "$dir$tree.json"
+    if [[ "$tree_major" == 0 ]]; then
+      echo "OK: new 0.x layout, a layout of its own"
+    else
+      compare minor "$main_json" "$dir$tree.json"
+    fi
   else
     echo "FAIL: tree $tree is behind baseline $main" >&2
     exit 1
