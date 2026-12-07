@@ -11,7 +11,7 @@ use control_table::Enum;
 /// is fixed. The default is the lowest rate. It is the type of the
 /// `baud_rate_idx` field, so the table refuses any other byte there.
 #[repr(u8)]
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Default, Enum)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Default, Enum)]
 pub enum BaudRate {
     /// 500 000 baud.
     #[default]

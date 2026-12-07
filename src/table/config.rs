@@ -20,7 +20,7 @@ use crate::units::ms_ticks;
 pub const DEFAULT_RESPONSE_DEADLINE_US: u16 = 1000;
 
 /// What a stall does. The table refuses any other byte.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Default, Enum)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Default, Enum)]
 #[repr(u8)]
 pub enum StallResponse {
     /// Latches the stall fault.
@@ -29,6 +29,54 @@ pub enum StallResponse {
     /// Folds the current limit to `yield_current_counts`.
     Yield = 1,
 }
+
+impl StallResponse {
+    /// Every response, in code order.
+    pub const ALL: [Self; 2] = [Self::Fault, Self::Yield];
+
+    /// Returns the response with the code `code`, or `None` past 1.
+    pub const fn from_u8(code: u8) -> Option<Self> {
+        Some(match code {
+            0 => Self::Fault,
+            1 => Self::Yield,
+            _ => return None,
+        })
+    }
+}
+
+impl TryFrom<u8> for StallResponse {
+    type Error = UnknownCode;
+
+    /// Returns the response with the code `code`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`UnknownCode`] unless `code` is 0 or 1.
+    #[inline]
+    fn try_from(code: u8) -> Result<Self, UnknownCode> {
+        Self::from_u8(code).ok_or(UnknownCode(code))
+    }
+}
+
+impl From<StallResponse> for u8 {
+    #[inline]
+    fn from(response: StallResponse) -> u8 {
+        response as u8
+    }
+}
+
+/// The error of a `TryFrom<u8>` of this module for a byte that is no code.
+/// It holds the byte.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct UnknownCode(pub u8);
+
+impl core::fmt::Display for UnknownCode {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "stall response {} is not 0 or 1", self.0)
+    }
+}
+
+impl core::error::Error for UnknownCode {}
 
 /// The CONFIG common block, which holds how the servo talks on the bus. It
 /// sits at the front of the region with reserved bytes behind it.

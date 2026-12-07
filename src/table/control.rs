@@ -5,7 +5,7 @@ use crate::table::config;
 use control_table::{Block, Enum, Section};
 
 /// The control mode. The table refuses any other byte.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Default, Enum)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Default, Enum)]
 #[repr(u8)]
 pub enum Mode {
     /// Drives `goal_duty`.
@@ -18,6 +18,61 @@ pub enum Mode {
     /// Moves to `goal_position`.
     Position = 3,
 }
+
+impl Mode {
+    /// Every mode, in code order.
+    pub const ALL: [Self; 4] = [
+        Self::OpenLoop,
+        Self::Current,
+        Self::Velocity,
+        Self::Position,
+    ];
+
+    /// Returns the mode with the code `code`, or `None` past 3.
+    pub const fn from_u8(code: u8) -> Option<Self> {
+        Some(match code {
+            0 => Self::OpenLoop,
+            1 => Self::Current,
+            2 => Self::Velocity,
+            3 => Self::Position,
+            _ => return None,
+        })
+    }
+}
+
+impl TryFrom<u8> for Mode {
+    type Error = UnknownCode;
+
+    /// Returns the mode with the code `code`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`UnknownCode`] unless `code` is `0..=3`.
+    #[inline]
+    fn try_from(code: u8) -> Result<Self, UnknownCode> {
+        Self::from_u8(code).ok_or(UnknownCode(code))
+    }
+}
+
+impl From<Mode> for u8 {
+    #[inline]
+    fn from(mode: Mode) -> u8 {
+        mode as u8
+    }
+}
+
+/// The error of a `TryFrom<u8>` of this module for a byte that is no code.
+/// It holds the byte.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct UnknownCode(pub u8);
+
+impl core::fmt::Display for UnknownCode {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "mode {} is not one of 0 to 3", self.0)
+    }
+}
+
+impl core::error::Error for UnknownCode {}
 
 /// The drive commands. A committed write that changes `mode` first puts
 /// every goal at rest, so a host writes the mode first and the goals after

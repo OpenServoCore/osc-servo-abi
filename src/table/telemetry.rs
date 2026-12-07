@@ -42,7 +42,7 @@ bitflags! {
 /// [`FaultFlags`], and [`flag`](Self::flag) gives that bit. Codes 6 and 8
 /// are unassigned.
 #[repr(u8)]
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Default, Enum)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Default, Enum)]
 pub enum FaultCode {
     /// No fault latched since the acknowledgement.
     #[default]
@@ -64,6 +64,18 @@ pub enum FaultCode {
 }
 
 impl FaultCode {
+    /// Every kind, in code order.
+    pub const ALL: [Self; 8] = [
+        Self::None,
+        Self::OverCurrent,
+        Self::OverTemp,
+        Self::Stall,
+        Self::PositionError,
+        Self::Sensor,
+        Self::Config,
+        Self::Deadman,
+    ];
+
     /// Returns the kind with the code `code`, or `None` for a code that is
     /// not assigned.
     pub const fn from_u8(code: u8) -> Option<Self> {
@@ -95,6 +107,40 @@ impl FaultCode {
         }
     }
 }
+
+impl TryFrom<u8> for FaultCode {
+    type Error = UnknownCode;
+
+    /// Returns the kind with the code `code`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`UnknownCode`] for a code that is not assigned.
+    #[inline]
+    fn try_from(code: u8) -> Result<Self, UnknownCode> {
+        Self::from_u8(code).ok_or(UnknownCode(code))
+    }
+}
+
+impl From<FaultCode> for u8 {
+    #[inline]
+    fn from(kind: FaultCode) -> u8 {
+        kind as u8
+    }
+}
+
+/// The error of a `TryFrom<u8>` of this module for a byte that is no code.
+/// It holds the byte.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct UnknownCode(pub u8);
+
+impl core::fmt::Display for UnknownCode {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "fault code {} is not assigned", self.0)
+    }
+}
+
+impl core::error::Error for UnknownCode {}
 
 /// The bits of `status_flags`, the state of the saved images. Bits 3 to 7
 /// are reserved.
