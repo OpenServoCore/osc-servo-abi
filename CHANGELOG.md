@@ -14,6 +14,6 @@ The first release. It describes table layout 0.2.
 - `models`: the model-number registry and `MODEL_OSC_SERVO`.
 - `version`: `pack_version` and `unpack_version`. `pack_version` panics on a part that does not fit its bits, so a `const` version that does not fit fails the build.
 - `adc` and `pos_lut`: the ADC code domain and the position table's grid. `pos_lut::GAIN_Q4_MAX` is the largest gain an interval of the table may have, and `pos_lut::state::name` names a value of `pos_lut_state`.
-- `descriptors`: the JSON descriptors of layouts 0.1 and 0.2, `descriptors::ALL`, and `descriptors::FORMAT`, the version of the file format.
+- `descriptors`: the JSON descriptors of layouts 0.1 and 0.2, `descriptors::ALL`, `descriptors::CURRENT`, the descriptor of the layout this crate describes, and `descriptors::FORMAT`, the version of the file format.
 - The `table-export` binary, behind the `export` feature, which writes the descriptor of the current layout. `fault_code` and `baud_rate_idx` are enum fields in Rust and integers in the 0.2 descriptor. Their values are listed under `FaultCode` and `BaudRate`. A flags field is a `uint` that lists its named bits under `flags`.
 - The guide, in the `docs` folder, with the device facts the protocol leaves to each device. The `device` module holds the chip's figures among them as constants: the length of the chip ID in the UID, the CAL trim limits, and the flash page erase and program times.
