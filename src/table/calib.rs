@@ -228,13 +228,63 @@ pub struct CalibAdc {
 /// Where the board's NTC sits, the code of CALIB `ntc_site`. A register
 /// value of 0 is no site.
 #[repr(u8)]
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum NtcSite {
     /// In room air beside the bridge.
     Air = 1,
     /// On the motor can.
     Can = 2,
 }
+
+impl NtcSite {
+    /// Every site, in code order.
+    pub const ALL: [Self; 2] = [Self::Air, Self::Can];
+
+    /// Returns the site with the code `code`, or `None` for 0 (no site)
+    /// and past 2.
+    pub const fn from_u8(code: u8) -> Option<Self> {
+        Some(match code {
+            1 => Self::Air,
+            2 => Self::Can,
+            _ => return None,
+        })
+    }
+}
+
+impl TryFrom<u8> for NtcSite {
+    type Error = UnknownCode;
+
+    /// Returns the site with the code `code`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`UnknownCode`] unless `code` is 1 or 2.
+    #[inline]
+    fn try_from(code: u8) -> Result<Self, UnknownCode> {
+        Self::from_u8(code).ok_or(UnknownCode(code))
+    }
+}
+
+impl From<NtcSite> for u8 {
+    #[inline]
+    fn from(site: NtcSite) -> u8 {
+        site as u8
+    }
+}
+
+/// The error of a `TryFrom<u8>` of this module for a byte that is no code.
+/// It holds the byte. [`GearClass`] has no such error: it reads an unknown
+/// byte as [`GearClass::Unknown`].
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct UnknownCode(pub u8);
+
+impl core::fmt::Display for UnknownCode {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "ntc site {} is not 1 or 2", self.0)
+    }
+}
+
+impl core::error::Error for UnknownCode {}
 
 /// [`NtcSite`] as its code.
 #[repr(C)]
