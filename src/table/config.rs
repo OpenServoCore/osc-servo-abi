@@ -294,9 +294,10 @@ pub struct ConfigLimits {
 pub const DEFAULT_STALL_OMEGA_MAX_CPS: u16 = 500;
 /// How long a press is held before it counts, as a servo boots.
 pub const DEFAULT_STALL_TIME_TICKS: u32 = ms_ticks(500);
-/// The collision trip a servo boots with, off. Identification sets it from
-/// the noise it measures in `tau_d_counts`.
-pub const STALL_TAU_TRIP_OFF: u16 = u16::MAX;
+/// The `collision_trip_counts` value that turns the collision trip off, the
+/// one a servo boots with. Identification sets the trip from the noise it
+/// measures in `tau_d_counts`.
+pub const COLLISION_TRIP_OFF: u16 = u16::MAX;
 
 /// The winding estimate's cutoff and the time constants of its two heat
 /// nodes.

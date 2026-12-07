@@ -93,7 +93,14 @@ fn seed_config_defaults_leaves_the_gains_the_cap_and_the_soft_limits_at_zero() {
         rail_fold_q8: 0,
         drive_polarity: false,
     };
-    t.seed_config_defaults(&ConfigDefaults::default(), &protection);
+    let defaults = ConfigDefaults {
+        pos_min_phys_counts: 0,
+        pos_max_phys_counts: 0,
+        id: 1,
+        baud: BaudRate::default(),
+        response_deadline_us: 0,
+    };
+    t.seed_config_defaults(&defaults, &protection);
 
     use field::config as f;
     assert_eq!(t.get(f::pos_soft::POS_MIN_SOFT_COUNTS), 0);

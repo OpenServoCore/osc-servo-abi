@@ -176,7 +176,7 @@ impl ControlTableCell {
         );
         self.set(f::limits::YIELD_CURRENT_COUNTS, p.yield_current_counts);
         self.set(f::limits::STALL_RELEASE_COUNTS, p.stall_release_counts);
-        self.set(f::limits::COLLISION_TRIP_COUNTS, config::STALL_TAU_TRIP_OFF);
+        self.set(f::limits::COLLISION_TRIP_COUNTS, config::COLLISION_TRIP_OFF);
         self.set(f::limits::OC_TRIP_COUNTS, p.oc_trip_counts);
         self.set(f::limits::OC_TRIP_TICKS, p.oc_trip_ticks);
         self.set(f::thermal::THERMAL_TAU_S, p.thermal_tau_s);
