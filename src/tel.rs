@@ -17,7 +17,7 @@ pub const ROW_BYTES_MAX: usize = 12;
 /// The rows the servo puts in a frame. The last frame of a burst can hold
 /// fewer. A host takes the number of rows from the frame's length and never
 /// from this.
-pub const STREAM_SAMPLES_MAX: usize = 16;
+pub const ROWS_PER_FRAME: usize = 16;
 
 /// Even ends, inside the table, at most a row.
 const fn fits(c: &Chunk) -> bool {

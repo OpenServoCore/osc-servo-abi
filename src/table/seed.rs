@@ -11,7 +11,7 @@ use crate::baud::BaudRate;
 /// The CONFIG words that `seed_config_defaults` writes from the board's
 /// description: the bus settings and the physical travel. The host owns
 /// them after boot.
-#[derive(Copy, Clone, Debug, Default)]
+#[derive(Copy, Clone, Debug)]
 pub struct ConfigDefaults {
     /// CONFIG `pos_min_phys_counts`.
     pub pos_min_phys_counts: i32,

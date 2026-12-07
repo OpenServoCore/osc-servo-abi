@@ -38,7 +38,7 @@ pub struct IdentityCommon {
     #[ct_field(access = ro)]
     pub capability_flags: CapabilityFlags,
     /// The revision of the board the firmware was built for, as its board
-    /// file states it.
+    /// config states it.
     #[ct_field(access = ro)]
     pub hardware_revision: u8,
     /// Reserved.
