@@ -2,7 +2,7 @@ The control table, bus rates and identity values of the osc-servo.
 
 The osc-servo is the OpenServoCore smart servo. A host talks to it over the OSC protocol, a half-duplex UART bus protocol, and sees it as a control table. The control table is 1024 bytes of registers that are read and written by address. This crate describes that table and the other values that are particular to this servo. The servo firmware and the host tools both build on it, so they agree on every address, width and rule.
 
-The crate is `no_std` and has no feature flags. It builds on stable Rust, from the version in `rust-version` in `Cargo.toml`.
+The crate is `no_std`. Its only feature, `export`, builds the `table-export` tool and brings in serde, serde_json and std for that tool only. It builds on stable Rust, from the version in `rust-version` in `Cargo.toml`.
 
 # Modules
 
