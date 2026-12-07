@@ -26,7 +26,7 @@ osc-servo-abi = { git = "https://github.com/OpenServoCore/osc-servo-abi", branch
 
 The crate takes `control-table` and `osc-protocol` from crates.io, at version 0.1. A project that depends on either of them as well asks for a 0.1 version, so that Cargo builds one copy of each.
 
-It builds on stable Rust 1.92 or newer and has no feature flags.
+It builds on stable Rust 1.92 or newer. Its only feature, `export`, builds the `table-export` tool and brings in serde, serde_json and std for that tool only.
 
 ## Example
 
