@@ -188,11 +188,25 @@ mod tests {
     use osc_servo_abi::table::{ControlTable, LAYOUT_MAJOR, LAYOUT_MINOR};
     use serde_json::Value;
 
-    /// A new layout's file has to be added to `descriptors::ALL` by hand.
+    /// A new layout's file has to be named in `descriptors::CURRENT` by hand.
     #[test]
     fn the_crate_ships_the_descriptor_of_its_own_layout_last() {
         let current = super::json(&super::build_descriptor());
         assert!(descriptors::ALL.last() == Some(&current.as_str()));
+    }
+
+    #[test]
+    fn current_is_the_shipped_descriptor_of_the_crate_layout() {
+        let of_layout: Vec<&str> = descriptors::ALL
+            .iter()
+            .copied()
+            .filter(|text| {
+                let d: Value = serde_json::from_str(text).unwrap();
+                d["firmware_major"] == LAYOUT_MAJOR && d["firmware_minor"] == LAYOUT_MINOR
+            })
+            .collect();
+        assert_eq!(of_layout.len(), 1);
+        assert!(of_layout[0] == descriptors::CURRENT);
     }
 
     #[test]

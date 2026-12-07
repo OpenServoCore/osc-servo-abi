@@ -1,6 +1,6 @@
 The JSON description of each table layout.
 
-A descriptor lists every field of one layout, so a tool in another language can read and write the table without this crate. The files are in the `descriptors` folder of the repository, one per layout, at `descriptors/<model>/<major>.<minor>.json`. [`ALL`] holds the same files as text for a Rust host.
+A descriptor lists every field of one layout, so a tool in another language can read and write the table without this crate. The files are in the `descriptors` folder of the repository, one per layout, at `descriptors/<model>/<major>.<minor>.json`. [`ALL`] holds the same files as text for a Rust host, oldest layout first, and [`CURRENT`] is the file of the layout this crate describes.
 
 # What a descriptor holds
 
@@ -17,7 +17,7 @@ A field has a `name`, its `addr`, its `width` in bytes, its `access` (`ro` or `r
 
 # Picking a descriptor
 
-A host reads `model_number` and `firmware_version` from the identity block, which is at the same address in every layout. It unpacks the version with [`unpack_version`](crate::version::unpack_version) and takes the descriptor of that model with the same major. While the major is 0 it takes the descriptor with the servo's exact minor. From major 1 on it takes the one with the largest minor that is not above the servo's, because an older descriptor of the same major is a valid subset.
+A host reads `model_number` and `firmware_version` from the identity block, which is at the same address in every layout. It unpacks the version with [`unpack_version`](crate::version::unpack_version) and takes the descriptor of that model with the same major. While the major is 0 it takes the descriptor with the servo's exact minor. From major 1 on it takes the one with the largest minor that is not above the servo's, because an older descriptor of the same major is a valid subset. A host that knows only the layout of this crate takes [`CURRENT`] and checks that the servo's version names that layout.
 
 # Writing a descriptor
 
